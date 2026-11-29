@@ -50,6 +50,13 @@ class JDAnalysis(BaseModel):
             "rule fails to apply"
         ),
     )
+    experience: Literal["jr", "mid", "sen", "exp"] = Field(
+        description=(
+            "Rough estimate of the total seniority the JD requires or prefers, from the breadth of the "
+            "responsibilities and the years of experience asked in the role; the salary only as a hint "
+            "when those are not enough: jr under 3 years, mid 3-5, sen 6-9, exp 10+"
+        ),
+    )
     hard_skills: List[str] = Field(
         description="Up to 4 hard/technical skills required by the JD"
     )

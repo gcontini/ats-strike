@@ -24,6 +24,7 @@ LETTER = " ".join(["word"] * 200)
 ANALYSIS = {
     "match_percentage": 82, "match_rationale": "Strong overlap.",
     "job_title": "Head of IT", "work_location": "Milan, Italy", "work_mode": "hybrid", "jd_language": "eng",
+    "experience": "sen",
     "expected_salary": None, "max_salary": -1, "salary_match": None,
     "hard_skills": ["AWS"], "soft_skills": ["Communication"], "company_name": "Acme Corp",
     "posting_url": None, "gaps": "No SAP.", "pers_preferences": "Hybrid is fine.",
