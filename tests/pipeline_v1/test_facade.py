@@ -24,6 +24,7 @@ ANALYSIS = {
     "work_location": "Milan, Italy",
     "work_mode": "hybrid",
     "jd_language": "eng",
+    "experience": "sen",
     "expected_salary": None,
     "max_salary": -1,
     "salary_match": None,
