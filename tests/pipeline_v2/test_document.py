@@ -18,7 +18,7 @@ from pipeline_v2 import resources_dir
 from pipeline_v2 import select as sel
 from pipeline_v2.document import SUMMARY_MAX, document
 from pipeline_v2.pool_store import Frame
-from pipeline_v2.render import render, room_left
+from pipeline_v2.render import render
 from pipeline_v2.varnish import Varnish
 
 needs_latex = pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex not installed")
@@ -127,5 +127,4 @@ def test_a_small_document_renders_and_fits(parts, tmp_path):
     out = render(plan, ctx, PROFILE, pool, data, renderer)
     assert out.first_pages == 2 and out.result.pages == 1
     assert out.steps and out.steps[0].split(": ", 1)[1].startswith("removed")
-    assert room_left(out.result.pdf, data["location"], sel.PITCH_PT) >= 0
     assert out.document["name"] == data["name"]  # the candidate's data over the document

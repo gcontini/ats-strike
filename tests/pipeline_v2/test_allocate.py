@@ -12,7 +12,7 @@ import json
 import pytest
 
 from common.errors import ModelOutputError
-from pipeline_v2 import ROLES, Allocator, allocation_markdown, points, resources_dir
+from pipeline_v2 import ROLES, Allocator, points, resources_dir
 from pipeline_v2.allocate import Reply, Requirement, placed
 from pipeline_v2.tree_store import Node, leaf_status
 
@@ -111,9 +111,6 @@ def test_one_call(tree, long_items):
         ("Pulumi", "sibling", "ghost"),
     ]
     assert allocator.usage.calls == 1
-    page = allocation_markdown(got, tree)
-    assert "| 2 | Pulumi | 50 | term 2 | 1.2.2 Pulumi | sibling | ghost |" in page
-    assert "| 1.1.1 Kubernetes | 1.000 |" in page
 
 
 def test_broken_reply_goes_back_once(tree, long_items):

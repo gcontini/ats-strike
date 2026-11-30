@@ -139,8 +139,8 @@ def test_renders_a_two_page_pdf_from_the_shipped_examples(renderer, sample_docum
 @needs_latex
 def test_compile_tex_takes_source_directly(renderer, sample_document, tmp_path):
     tex = renderer.render_tex(_context(sample_document))
-    assert renderer.compile_tex(tex, stem="hand_edited").pdf.startswith(b"%PDF")
-    assert (tmp_path / "hand_edited.tex").is_file()
+    assert renderer.compile_tex(tex).pdf.startswith(b"%PDF")
+    assert (tmp_path / "cv.tex").is_file()
 
 
 @needs_latex

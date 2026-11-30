@@ -9,8 +9,8 @@ or :data:`MAX_ROUNDS` rounds are done. Code applies a call piece by piece and re
 piece it would make fill more printed lines; the other pieces are changed, a piece that gets
 shorter included. A refusal, like an ``old`` text not found, goes back to the model as a FAILED
 REPLACEMENT in the next round; a piece it never fixes keeps its text. Ids stay fixed through the
-rounds; at the end a ladder bullet that now fills fewer lines than its rung moves down to the rung
-it fills, by the writer's rule (:func:`~.pool_store.settle_ladder`).
+rounds; at the end a ladder bullet that now fills another number of lines than its rung moves to
+the rung it fills, by the writer's rule (:func:`~.pool_store.settle_ladder`).
 
 Only text changes: ``covers`` and ``uses`` stay as written. The review is the last
 automatic pass on the pool. The tool below is only a schema; its docstring is prompt text.
@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict
 from common.models import ModelSelector, Usage
 from common.observability import stage
 
-from .items import ProgressFn, add_usage, in_order
+from .items import add_usage, cost, in_order
 from .pool_store import BULLET_LINE, ROLE_LINE, ExperiencePool, Pool, lines, settle_ladder
 from .store import _plain
 
@@ -91,34 +91,33 @@ def with_texts(block: ExperiencePool, texts: Mapping[str, str]) -> ExperiencePoo
     return ExperiencePool.model_validate(data)
 
 
-def apply_replacement(pieces: List[Piece], args: Mapping[str, Any]) -> Tuple[Optional[str], List[dict], List[dict]]:
+def apply_replacement(pieces: List[Piece], args: Mapping[str, Any]) -> Tuple[Optional[str], List[str]]:
     """Apply one replace_in_duties call to ``pieces`` (the role summary, then the duties), in place,
     piece by piece.
 
     Duty ``n`` is ``pieces[n]``; without a duty the call replaces in every piece holding ``old``. A
     piece the replacement would make fill more printed lines is refused and keeps its text; the
     others are changed, a shorter one included. Returns the error (None when every piece hit was
-    changed), the changes made and the changes refused, each ``{"id", "before", "after"}``.
+    changed) and the ids of the pieces changed.
     """
     duty = args.get("duty")
     targets = [duty] if duty else range(len(pieces))
     hits = [i for i in targets if 0 <= i < len(pieces) and (duty is None or i > 0) and args["old"] in pieces[i]["text"]]
     if not hits:
         where = f"duty {duty}" if duty else "any duty or the role summary"
-        return f"{args['old']!r} not found in {where}", [], []
+        return f"{args['old']!r} not found in {where}", []
     after = {i: pieces[i]["text"].replace(args["old"], args["new"]) for i in hits}
 
     def name(i: int) -> str:
         return f"duty {i}" if i else "the role summary"
 
     wrong = [i for i in hits if lines(after[i], pieces[i]["width"]) > lines(pieces[i]["text"], pieces[i]["width"])]
-    changes = [{"id": pieces[i]["id"], "before": pieces[i]["text"], "after": after[i]} for i in hits if i not in wrong]
-    refused = [{"id": pieces[i]["id"], "before": pieces[i]["text"], "after": after[i]} for i in wrong]
+    changed = [pieces[i]["id"] for i in hits if i not in wrong]
     for i in hits:
         if i not in wrong:
             pieces[i]["text"] = after[i]
     if not wrong:
-        return None, changes, refused
+        return None, changed
     return (
         f"{args['old']!r} refused in "
         + "; ".join(
@@ -126,8 +125,7 @@ def apply_replacement(pieces: List[Piece], args: Mapping[str, Any]) -> Tuple[Opt
             f"{lines(pieces[i]['text'], pieces[i]['width'])} ({len(after[i])} characters, {pieces[i]['width']} a line)"
             for i in wrong
         ),
-        changes,
-        refused,
+        changed,
     )
 
 
@@ -149,24 +147,21 @@ def dumps(value: Any) -> str:
 class ReviewState(TypedDict, total=False):
     tasks: List[dict]
     answers: Annotated[List[Tuple[int, Any]], operator.add]
-    collected: List[Tuple[ExperiencePool, List[dict], List[Tuple[str, str]]]]
+    collected: List[Tuple[ExperiencePool, int]]
 
 
 class PoolReviewer:
     """Reviews a pool's experience pieces against the profile's experiences."""
 
-    def __init__(self, *, llm: ModelSelector, prompt: str, progress: Optional[ProgressFn] = None) -> None:
+    def __init__(self, *, llm: ModelSelector, prompt: str) -> None:
         self.llm = llm
         self.prompt = prompt
-        self.progress = progress
         #: Every model call of every review.
         self.usage = Usage()
         self._lock = Lock()
 
-    def review(self, pool: Pool, profile: Mapping[str, Any]) -> Tuple[Pool, List[dict], List[Tuple[str, str]]]:
-        """The pool with the reviewed texts; every call the model made, in order: ``{"experience",
-        "round", "duty", "old", "new", "reason", "error", "changes", "refused"}``, ``error`` None when
-        every piece the call hit was changed; and each ladder bullet moved down a rung, (old id, new id)."""
+    def review(self, pool: Pool, profile: Mapping[str, Any]) -> Tuple[Pool, int]:
+        """The pool with the reviewed texts, and how many replacements the model asked for."""
         exps = {e["id"]: e for e in profile["experiences"]}
         style = profile.get("writing_style") or ""
         tasks = [
@@ -174,10 +169,8 @@ class PoolReviewer:
             for n, block in enumerate(pool.experiences)
         ]
         collected = self._graph().invoke({"tasks": tasks})["collected"] if tasks else []
-        blocks = [block for block, _, _ in collected]
-        calls = [call for _, block_calls, _ in collected for call in block_calls]
-        moves = [move for _, _, block_moves in collected for move in block_moves]
-        return pool.model_copy(update={"experiences": blocks}), calls, moves
+        blocks = [block for block, _ in collected]
+        return pool.model_copy(update={"experiences": blocks}), sum(n for _, n in collected)
 
     def _graph(self):
         """START -> experience (one per experience) -> collect -> END"""
@@ -201,7 +194,7 @@ class PoolReviewer:
         pieces = pieces_of(block)
         shown = dumps(exp)
         style = f"WRITING STYLE:\n{task['style']}\n\n" if task["style"] else ""
-        calls: List[dict] = []
+        calls, failures, changed = 0, 0, set()
         usage = Usage()
         failed: List[str] = []
         try:
@@ -220,7 +213,7 @@ class PoolReviewer:
                         logger.info("[%s] attempt %d: OK", label, attempt)
                         break
                     for args in asked:
-                        error, changes, refused = apply_replacement(pieces, args)
+                        error, ids = apply_replacement(pieces, args)
                         logger.info(
                             "[%s] attempt %d: %s %r -> %r (%s)%s",
                             label,
@@ -231,93 +224,33 @@ class PoolReviewer:
                             args.get("reason", ""),
                             f"\n  {error}" if error else "",
                         )
+                        calls += 1
+                        changed.update(ids)
                         if error:
+                            failures += 1
                             failed.append(f"{error} (your fix: {args['new']!r})")
-                        calls.append(
-                            {
-                                "experience": block.experience,
-                                "round": attempt,
-                                "duty": args.get("duty"),
-                                "old": args["old"],
-                                "new": args["new"],
-                                "reason": args.get("reason", ""),
-                                "error": error,
-                                "changes": changes,
-                                "refused": refused,
-                            }
-                        )
                 else:
                     logger.info("[%s] %d rounds done: the pool keeps the last edits", label, MAX_ROUNDS)
         finally:
             add_usage(self.usage, usage, self._lock)
-        changed = len({ch["id"] for c in calls for ch in c["changes"]})
-        self._report(
-            f"e{block.experience}: {len(calls)} replacement(s), {changed} piece(s) changed, "
-            f"{sum(c['error'] is not None for c in calls)} not applied in full; "
-            f"{usage.calls} call(s), {usage.seconds:.0f}s, tokens {usage.input_tokens} in, "
-            f"{usage.thinking_tokens} thinking, {usage.output_tokens} out"
+        logger.info(
+            f"e{block.experience}: {calls} replacement(s), {len(changed)} piece(s) changed, "
+            f"{failures} not applied in full; {cost(usage)}"
         )
         reviewed = with_texts(block, {p["id"]: p["text"] for p in pieces})
-        stories, moves = [], []
+        stories = []
         for s in reviewed.stories:
             # A bullet the review emptied is dropped, and a group left with none.
-            ladder, moved = settle_ladder(s.story, [r for r in s.ladder if r.text.strip()])
+            ladder, _ = settle_ladder(s.story, [r for r in s.ladder if r.text.strip()])
             groups = [
-                g.model_copy(update={"bullets": kept}) for g in s.groups if (kept := [b for b in g.bullets if b.text.strip()])
+                g.model_copy(update={"bullets": kept})
+                for g in s.groups
+                if (kept := [b for b in g.bullets if b.text.strip()])
             ]
             stories.append(s.model_copy(update={"ladder": ladder, "groups": groups}))
-            moves += moved
         reviewed = reviewed.model_copy(update={"stories": stories})
-        return {"answers": [(task["position"], (reviewed, calls, moves))]}
+        return {"answers": [(task["position"], (reviewed, calls))]}
 
-    def _report(self, line: str) -> None:
-        logger.info("%s", line)
-        if self.progress is not None:
-            self.progress(STAGE, line)
-
-
-# --- the readable record ----------------------------------------------------------------------------
-def review_markdown(calls: List[dict], moves: List[Tuple[str, str]]) -> str:
-    """review.md: every change, before and after (by the ids the review saw), every bullet moved down
-    a rung, then every replacement code did not apply, in full or on some of its pieces."""
-    changes = [(c, ch) for c in calls for ch in c["changes"]]
-    failed = [c for c in calls if c["error"] is not None]
-    out = [
-        "# Pool review",
-        "",
-        f"{len(calls)} replacement(s) asked, changing {len({ch['id'] for _, ch in changes})} piece(s); "
-        f"{sum(len(c['refused']) for c in calls)} piece replacement(s) refused for the line count, "
-        f"{sum(not c['changes'] and not c['refused'] for c in failed)} replacement(s) not found; "
-        f"{len(moves)} bullet(s) moved down a rung.",
-        "",
-        "## Changes",
-        "",
-    ]
-    for c, ch in changes:
-        out += [
-            f'- **{ch["id"]}** (round {c["round"]}): "{c["old"]}" → "{c["new"]}" — {c["reason"]}',
-            f"  - before ({len(ch['before'])} ch): {ch['before']}",
-            f"  - after ({len(ch['after'])} ch): {ch['after']}",
-        ]
-    if not changes:
-        out.append("None.")
-    out += ["", "## Moved down a rung", ""]
-    out += [f"- {old} → **{new}**" for old, new in moves] or ["None."]
-    out += ["", "## Not applied", ""]
-    for c in failed:
-        where = ", ".join(ch["id"] for ch in c["refused"]) or (
-            f"e{c['experience']} duty {c['duty']}" if c["duty"] else f"e{c['experience']}, every piece"
-        )
-        out += [f'- **{where}** (round {c["round"]}): "{c["old"]}" → "{c["new"]}" — {c["reason"]}']
-        out += [f"  - {c['error']}"]
-        if c["changes"]:
-            out += [f"  - applied to {', '.join(ch['id'] for ch in c['changes'])}"]
-        for ch in c["refused"]:
-            out += [f"  - as it stays ({len(ch['before'])} ch): {ch['before']}"]
-            out += [f"  - refused text ({len(ch['after'])} ch): {ch['after']}"]
-    if not failed:
-        out.append("None.")
-    return "\n".join(out) + "\n"
 
 
 __all__ = [
@@ -327,6 +260,5 @@ __all__ = [
     "apply_replacement",
     "generated",
     "pieces_of",
-    "review_markdown",
     "with_texts",
 ]

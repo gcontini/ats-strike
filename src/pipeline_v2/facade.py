@@ -8,15 +8,16 @@ a client keeps its files. Log lines and model-call costs flow through the active
 
 **The store** is the pack's ``cache/``: ``items.json`` (Profile breakdown), ``tree.json`` (Skill
 tree) and ``pool.json`` (Bullet writing, then Bullet review). Each file missing is built, in that
-order, and stored at once as a ``CACHE`` item with its readable page; the client keeps it in the
-server folder's ``cache/`` and sends it back with every request. There is no hashing: after a
-profile change, the user deletes ``cache/``.
+order, and stored at once as a ``CACHE`` item; the client keeps it in the server folder's
+``cache/`` and sends it back with every request. There is no hashing: after a profile change, the
+user deletes ``cache/``. Every load puts each ladder bullet on the rung its text fills; when one
+moves, ``pool.json`` is stored again.
 
 The store takes about 26 minutes, so the first job of a profile is that much longer.
 
 **The CV:** Job reading, Content choice, Polish, Highlight, Page layout. It stores ``cv.pdf``,
 ``cv.json`` (the document) and ``cv.tex``, and the job's steps under ``steps/``: the allocation,
-the plan and the varnish, each as ``.json`` and ``.md``.
+the plan and the varnish, each as ``.json``.
 
 Every expected failure leaves as a :class:`PipelineError` with a ``kind``, as v1's do.
 """
@@ -29,6 +30,7 @@ import logging
 import os
 import shutil
 import time
+from dataclasses import replace
 from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Mapping, Optional, Type, TypeVar
@@ -43,19 +45,19 @@ from common.models import ModelSelector, Usage, build_selector
 from common.observability import stage
 from common.outputs import Output, Sink
 
-from .allocate import Allocator, allocation_markdown
+from .allocate import Allocator
 from .document import document
-from .highlight import highlight_markdown, inputs, marks
-from .items import ItemCompiler
+from .highlight import inputs, marks
+from .items import ItemCompiler, cost
 from .pool import PoolWriter
-from .pool_review import PoolReviewer, review_markdown
-from .pool_store import Pool, pool_dump, pool_markdown
+from .pool_review import PoolReviewer
+from .pool_store import Pool, pool_dump, settle_pool
 from .render import render
-from .select import context, plan_markdown, recency, select
-from .store import Items, items_markdown
+from .select import context, recency, select
+from .store import Items
 from .tree import TreeBuilder
-from .tree_store import Market, Tree, tree_dump, tree_markdown, with_profile
-from .varnish import Varnisher, varnish_markdown
+from .tree_store import Market, Tree, tree_dump, with_profile
+from .varnish import Varnisher
 
 #: The model roles of ``resources/v2/models.toml``, tables ``[models.v2_<role>]``.
 ROLES = ("compile", "review", "allocate", "varnish", "headline", "highlight")
@@ -121,13 +123,6 @@ def job_action(job: Files) -> str:
     return "generate"
 
 
-def _cost(name: str, usage: Usage, seconds: float) -> str:
-    return (
-        f"{name}: {usage.calls} call(s), {seconds:.0f}s, tokens {usage.input_tokens} in, "
-        f"{usage.thinking_tokens} thinking, {usage.output_tokens} out"
-    )
-
-
 def _dump(model: BaseModel) -> str:
     return model.model_dump_json(indent=1) + "\n"
 
@@ -151,7 +146,8 @@ class _Job:
         """One line about the step that just finished: what it made and what it cost."""
         usage = usage or Usage()
         self.usage.append(usage)
-        self.last = _cost(step, usage, time.monotonic() - self._mark) + (f"; {what}" if what else "")
+        seconds = time.monotonic() - self._mark
+        self.last = f"{step}: {cost(replace(usage, seconds=seconds))}" + (f"; {what}" if what else "")
         logger.info("  %s", self.last)
 
     def summary(self, pages: int) -> str:
@@ -212,6 +208,11 @@ class Pipeline:
         today = date.today()
         run = _Job(sink)
         items, tree, pool = (cached(pack, n, s) for n, s in zip(STORE_FILES, (Items, Tree, Pool), strict=True))
+        if pool is not None:
+            pool, moved = settle_pool(pool)
+            if moved:
+                sink.store(Output("CACHE", "step", "pool.json", pool_dump(pool)))
+                logger.info("  pool.json: %d bullet(s) moved to the rung they fill; stored again", len(moved))
 
         def keep(name: str, text: str) -> None:
             sink.store(Output("CACHE", "step", name, text))
@@ -227,7 +228,6 @@ class Pipeline:
                     compiler = ItemCompiler(llm=self.llm, system_prompt=self.prompts["items"])
                     items = compiler.compile(profile, today=today)
                     keep("items.json", _dump(items))
-                    keep("items.md", items_markdown(profile, items))
                     run.done("Profile breakdown", compiler.usage, f"{len(items.items)} items; stored items.json")
             if tree is None:
                 run.start("Skill tree")
@@ -244,7 +244,6 @@ class Pipeline:
                         languages=data.get("languages") or "",
                     )
                     keep("tree.json", tree_dump(tree))
-                    keep("tree.md", tree_markdown(tree, items, market))
                     run.done("Skill tree", builder.usage, f"{len(tree.nodes)} nodes; stored tree.json")
             if pool is None:
                 run.start("Bullet writing")
@@ -262,11 +261,9 @@ class Pipeline:
                 run.start("Bullet review")
                 with stage("Bullet review"):
                     reviewer = PoolReviewer(llm=self.llm, prompt=self.prompts["pool_review"])
-                    pool, calls, moves = reviewer.review(written, profile)
+                    pool, asked = reviewer.review(written, profile)
                     keep("pool.json", pool_dump(pool))
-                    keep("pool.md", pool_markdown(pool, items, tree, profile, today))
-                    keep("review.md", review_markdown(calls, moves))
-                    run.done("Bullet review", reviewer.usage, f"{len(calls)} replacement(s) asked; stored pool.json")
+                    run.done("Bullet review", reviewer.usage, f"{asked} replacement(s) asked; stored pool.json")
 
             # --- the job
             run.start("Job reading")
@@ -274,7 +271,6 @@ class Pipeline:
                 allocator = Allocator(llm=self.llm, prompt=self.prompts["allocate"])
                 allocation = allocator.allocate(jd, tree, items)
                 step("allocation.json", _dump(allocation))
-                step("allocation.md", allocation_markdown(allocation, tree))
                 run.done("Job reading", allocator.usage, f"{len(allocation.requirements)} requirements")
 
             run.start("Content choice")
@@ -283,7 +279,6 @@ class Pipeline:
                 ctx = context(items, tree, pool, allocation, profile["job_title"], weights)
                 plan = select(ctx)
                 step("plan.json", _dump(plan))
-                step("plan.md", plan_markdown(plan, pool))
                 forms = " ".join(f"e{x.experience}:{x.form[0]}{len(x.slots) or ''}" for x in plan.experiences)
                 run.done("Content choice", what=f"{forms}, lines {plan.lines}/{plan.budget_lines}")
 
@@ -327,7 +322,6 @@ class Pipeline:
                 for fit in out.steps:
                     logger.info("  fit: %s", fit)
                 step("varnish.json", _dump(varnish))
-                step("varnish.md", varnish_markdown(varnish, plan, composed) + highlight_markdown(out.document))
                 run.done("Page layout", what=f"{out.result.pages} page(s) after {len(out.steps)} fit step(s)")
 
         sink.store(Output("CV", "step", DOCUMENT_FILE, json.dumps(out.document, indent=2, ensure_ascii=False)))

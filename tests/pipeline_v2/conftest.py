@@ -20,7 +20,7 @@ from v2_helpers import cut  # noqa: E402
 
 from pipeline_v2 import ROLES, ItemCompiler, Items, resources_dir  # noqa: E402
 from pipeline_v2.store import DutyWeight, ExperienceItems, Item, Story  # noqa: E402
-from pipeline_v2.tree_store import ExperienceLinks, Node, Tree, items_sha256  # noqa: E402
+from pipeline_v2.tree_store import ExperienceLinks, Node, Tree  # noqa: E402
 
 
 @pytest.fixture
@@ -83,7 +83,6 @@ def long_story_items() -> Items:
     ]
     e0 = ExperienceItems(
         id=0,
-        sha256="",
         months=83,
         coverage=1.0,
         context=["e0.i01", "e0.i02"],
@@ -102,14 +101,13 @@ def long_story_items() -> Items:
     )
     e1 = ExperienceItems(
         id=1,
-        sha256="",
         months=58,
         coverage=1.0,
         context=["e1.i01"],
         weights=[DutyWeight(duty=d, weight=w, why="x") for d, w in enumerate((2, 1))],
         stories=[Story(id="e1.s01", experience=1, title="Checkout", items=["e1.i02", "e1.i03"], anchor=["e1.i02"])],
     )
-    return Items(profile_sha256="", experiences=[e0, e1], items=items)
+    return Items(experiences=[e0, e1], items=items)
 
 
 def long_story_tree(items: Items) -> Tree:
@@ -140,10 +138,9 @@ def long_story_tree(items: Items) -> Tree:
         1: {"e1.i02": {"1.1.1": 1}, "e1.i03": {"2.1.1": 1}},
     }
     return Tree(
-        market_sha256="",
         nodes=nodes,
         experiences=[
-            ExperienceLinks(experience=e, items_sha256=items_sha256(items, e), links=links[e]) for e in (0, 1)
+            ExperienceLinks(experience=e, links=links[e]) for e in (0, 1)
         ],
     )
 

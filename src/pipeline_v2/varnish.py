@@ -32,7 +32,7 @@ once with the fault, then fails. The result is the composed plan and a
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from pydantic import BaseModel
 
@@ -476,52 +476,6 @@ def _fact(item: Any) -> str:
     return item.text + (f" (tech: {', '.join(item.tech)})" if item.tech else "")
 
 
-def _changes(rs: Sequence[Union[Replacement, Refused]]) -> List[str]:
-    return [
-        f"- **{r.target}**" + (f" ({r.reason})" if isinstance(r, Refused) else "") + f": `{r.old}` -> `{r.new}`"
-        for r in rs
-    ] or ["- (none)"]
-
-
-def varnish_markdown(v: Varnish, plan: Plan, composed: Plan) -> str:
-    """The view: headline and sentence, the composition of ``plan`` into ``composed``, the terms
-    offered, applied and refused."""
-    out = [
-        f"# Varnish: {plan.title}",
-        "",
-        f"- Headline: {v.headline}" + (" (the plan's)" if plan.headline else ""),
-        f"- Sentence: {v.sentence or '(none)'}",
-    ]
-    if v.sentence_refused:
-        out.append(f"- Sentence refused: {v.sentence_refused}")
-    out += [
-        "",
-        "## Composition",
-        "",
-        f"- Objective: plan {plan.scores.objective:.4f}, composed {composed.scores.objective:.4f}",
-    ]
-    before = {x.experience: [s.story for s in x.slots] for x in plan.experiences}
-    for x in composed.experiences:
-        e = x.experience
-        if e in v.titles:
-            out.append(f"- e{e} title: {v.titles[e]}")
-        if x.form != "full":
-            continue
-        shown = [
-            (f"{s.story}.{s.rung}" if isinstance(s.rung, str) else v.picks.get(s.story, s.bullets[0]))
-            + (" (swapped in)" if s.story not in before.get(e, []) else "")
-            for s in x.slots
-        ]
-        gone = [s for s in before.get(e, []) if s not in {t.story for t in x.slots}]
-        out.append(f"- e{e}: {', '.join(shown)}" + (f"; left out {', '.join(gone)}" if gone else ""))
-        if e in v.kept:
-            out.append(f"  - kept the plan's slots: {v.kept[e]}")
-    out += ["", "Edits applied:", "", *_changes(v.edits), "", "Edits refused:", "", *_changes(v.edits_refused)]
-    out += ["", "## Terms in", "", f"Offered: {', '.join(v.offered) or '(none)'}", "", "Applied:", ""]
-    out += [*_changes(v.applied), "", "Refused:", "", *_changes(v.refused)]
-    return "\n".join(out) + "\n"
-
-
 __all__ = [
     "HEADLINE_ROLE",
     "ROLE",
@@ -537,5 +491,4 @@ __all__ = [
     "jd_terms",
     "offer",
     "sentence_fault",
-    "varnish_markdown",
 ]

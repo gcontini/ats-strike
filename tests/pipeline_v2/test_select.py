@@ -13,7 +13,7 @@ import pytest
 
 from pipeline_v2 import select as sel
 from pipeline_v2.allocate import Allocation, Requirement
-from pipeline_v2.pool_store import ExperiencePool, Frame, Line, Pool, Rung, Skill, StoryPool
+from pipeline_v2.pool_store import Bullet, ExperiencePool, Frame, Line, Pool, Skill, StoryPool
 from pipeline_v2.store import DutyWeight, ExperienceItems, Item, Items, Story
 from pipeline_v2.terms import count_term
 from pipeline_v2.tree_store import ExperienceLinks, Node, Tree
@@ -45,10 +45,8 @@ def store():
             linked.update({act: {leaf: 3}, res: {leaf: 2}})
             stories.append(Story(id=sid, experience=e, title="t", items=[act, res], anchor=[act]))
             ladder = [
-                Rung(
+                Bullet(
                     id=f"{sid}.r{r}.{w}",
-                    rung=r,
-                    wording=w,
                     text=text(term, SIZES[r]),
                     covers=[act, res] if r > 1 else [act],
                 )
@@ -61,14 +59,13 @@ def store():
             weights.append(DutyWeight(duty=2, weight=2, why="no item"))
         exps.append(
             ExperienceItems(
-                id=e, sha256="", months=months, coverage=1.0, context=[f"e{e}.i01"], weights=weights, stories=stories
+                id=e, months=months, coverage=1.0, context=[f"e{e}.i01"], weights=weights, stories=stories
             )
         )
-        links.append(ExperienceLinks(experience=e, items_sha256="", links=linked))
+        links.append(ExperienceLinks(experience=e, links=linked))
         blocks.append(
             ExperiencePool(
                 experience=e,
-                items_sha256="",
                 role_summary=Line(text=text(term, 150), uses=[f"e{e}.i01"]),
                 compact=Line(text=text(term, 90), uses=[f"e{e}.i02"]),
                 stories=stories_pool,
@@ -78,7 +75,6 @@ def store():
         Node(id=leaf, name=term) for _, leaf, term in EXPERIENCES.values()
     ]
     pool = Pool(
-        level_sha256="",
         experiences=blocks,
         skills=[
             Skill(id=f"k0{k}", text=term, nodes=[leaf]) for k, (_, leaf, term) in enumerate(EXPERIENCES.values(), 1)
@@ -93,8 +89,8 @@ def store():
         ],
     )
     return (
-        Items(profile_sha256="", experiences=exps, items=items),
-        Tree(market_sha256="", nodes=nodes, experiences=links),
+        Items(experiences=exps, items=items),
+        Tree(nodes=nodes, experiences=links),
         pool,
         allocation,
     )

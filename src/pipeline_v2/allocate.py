@@ -171,23 +171,4 @@ class Allocator:
         return placed(reply, tree, leaf_status(tree, items))
 
 
-def allocation_markdown(allocation: Allocation, tree: Tree, top: int = 10) -> str:
-    """The view: each requirement's node, relation and landing, then the nodes with the most points."""
-    names = {n.id: n.name for n in tree.nodes}
-    rows = [
-        f"| {r.id} | {r.name} | {r.importance} | {', '.join(r.keywords)} | "
-        f"{f'{r.node} {names[r.node]}' if r.node else '-'} | {r.relation} | {r.landing} |"
-        for r in allocation.requirements
-    ]
-    ranked = sorted(points(tree, allocation.requirements).items(), key=lambda kv: (-kv[1], kv[0]))[:top]
-    return (
-        f"# Allocation: {allocation.title}\n\n"
-        "| # | Requirement | Importance | Keywords | Node | Relation | Landing |\n"
-        "|---|---|---|---|---|---|---|\n" + "\n".join(rows) + "\n\n"
-        f"## Top {top} nodes by points\n\n| Node | Points |\n|---|---|\n"
-        + "\n".join(f"| {n} {names[n]} | {p:.3f} |" for n, p in ranked)
-        + "\n"
-    )
-
-
-__all__ = ["META", "RELATION", "Allocation", "Allocator", "Requirement", "allocation_markdown", "placed", "points"]
+__all__ = ["META", "RELATION", "Allocation", "Allocator", "Requirement", "placed", "points"]

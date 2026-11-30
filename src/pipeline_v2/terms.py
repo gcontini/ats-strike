@@ -56,10 +56,10 @@ def norm(term: str) -> str:
     return re.sub(r"\s+", " ", term).strip().strip(".;:").strip().lower()
 
 
-def shingles(text: str, n: int = 8) -> FrozenSet[Tuple[str, ...]]:
-    """The word ``n``-grams of ``text``, lower case: what the copy check compares."""
+def shingles(text: str) -> FrozenSet[Tuple[str, ...]]:
+    """The word 8-grams of ``text``, lower case: what the copy check compares."""
     words = re.findall(r"\w+", text.lower())
-    return frozenset(tuple(words[k : k + n]) for k in range(len(words) - n + 1))
+    return frozenset(tuple(words[k : k + 8]) for k in range(len(words) - 7))
 
 
 def jaccard(a: FrozenSet, b: FrozenSet) -> float:

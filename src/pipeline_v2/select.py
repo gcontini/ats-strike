@@ -41,10 +41,22 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Callable, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
 
 from .allocate import Allocation, Requirement, points
-from .pool_store import ROLE_LINE, Bullet, Frame, Line, Pool, Skill, _month_span, item_leaves, lines, piece_nodes
+from .pool_store import (
+    ROLE_LINE,
+    Bullet,
+    Frame,
+    Line,
+    Pool,
+    Skill,
+    _month_span,
+    item_leaves,
+    lines,
+    piece_nodes,
+    rung_of,
+)
 from .store import Items, _plain, _Strict, is_work
 from .terms import count_term
 from .tree_store import Tree, leaf_status, level, parent
@@ -173,8 +185,8 @@ def context(
         for s in block.stories:
             story_exp[s.story] = block.experience
             rungs: Dict[int, List[Piece]] = {}
-            for r in sorted(s.ladder, key=lambda r: r.wording):
-                rungs.setdefault(r.rung, []).append(_piece(r, r.id, r.covers, leaves))
+            for r in sorted(s.ladder, key=lambda r: r.id):
+                rungs.setdefault(rung_of(r.id), []).append(_piece(r, r.id, r.covers, leaves))
             if rungs:
                 ladder[s.story] = {k: tuple(v) for k, v in sorted(rungs.items())}
             if s.groups:
@@ -348,25 +360,25 @@ def _stories(ctx: Context, e: int) -> List[str]:
     return sorted(s for s, x in ctx.story_exp.items() if x == e and s in ctx.ladder)
 
 
-def moves(draft: Draft, ctx: Context) -> List[Tuple[str, Draft]]:
+def moves(draft: Draft, ctx: Context) -> List[Draft]:
     """Every move from ``draft``: add a story at a rung; step a story up a rung, or from its top
     rung to any of its groups; open a compact experience with its two best slots (any rung or
     group, each by gain per line); add an absent experience in compact form."""
-    out: List[Tuple[str, Draft]] = []
+    out: List[Draft] = []
     for e in [e for e, f in draft["forms"].items() if f == "full"]:
         for s in _stories(ctx, e):
             if s not in draft["slots"]:
-                out += [(f"add {s} r{r}", _with(draft, slots={s: r})) for r in ctx.ladder[s]]
+                out += [_with(draft, slots={s: r}) for r in ctx.ladder[s]]
     for s, r in draft["slots"].items():
         if isinstance(r, str):
             continue
         ups = [k for k in ctx.ladder[s] if k > r][:1] or list(ctx.groups.get(s, {}))
-        out += [(f"step {s} to {k if isinstance(k, str) else f'r{k}'}", _with(draft, slots={s: k})) for k in ups]
+        out += [_with(draft, slots={s: k}) for k in ups]
     for e in ctx.experiences:
         if draft["forms"].get(e) == "compact" and len(_stories(ctx, e)) >= 2:
-            out.append((f"open e{e}", opened(draft, ctx, e)))
+            out.append(opened(draft, ctx, e))
         elif e not in draft["forms"]:
-            out.append((f"compact e{e}", _with(draft, forms={e: "compact"})))
+            out.append(_with(draft, forms={e: "compact"}))
     return out
 
 
@@ -401,7 +413,7 @@ def tidy(draft: Draft, ctx: Context) -> Draft:
     return draft
 
 
-def greedy(ctx: Context, start: Draft, log: Optional[Callable[[str], None]] = None) -> Draft:
+def greedy(ctx: Context, start: Draft) -> Draft:
     """From ``start``, the move with the best gain per line while one fits; moves that improve the
     objective come first by construction, and once none does the page is still filled with the
     one that loses least per line."""
@@ -409,21 +421,16 @@ def greedy(ctx: Context, start: Draft, log: Optional[Callable[[str], None]] = No
     while True:
         base, used = objective(draft, ctx), height(draft, ctx)
         best = None
-        for name, cand in moves(draft, ctx):
+        for cand in moves(draft, ctx):
             h = height(cand, ctx)
             if h > room or h - used <= 0:
                 continue
             rate = (objective(cand, ctx) - base) / (h - used)
             if best is None or rate > best[0]:
-                best = (rate, name, cand)
+                best = (rate, cand)
         if best is None:
             break
-        draft = best[2]
-        if log:
-            log(
-                f"{best[1]}: {best[0] * PITCH_PT:+.4f} per line{'' if best[0] > 0 else ' (fill)'}, "
-                f"{height(draft, ctx) / PITCH_PT:.1f} of {room / PITCH_PT:.1f} lines"
-            )
+        draft = best[1]
     return tidy(draft, ctx)
 
 
@@ -443,18 +450,15 @@ def weakest(draft: Draft, ctx: Context, among: Optional[Sequence[str]] = None) -
     return (best[1], best[2]) if best else None
 
 
-def refill(ctx: Context, draft: Draft, log: Optional[Callable[[str], None]] = None) -> Draft:
+def refill(ctx: Context, draft: Draft) -> Draft:
     """Drop the weakest slot and run the greedy again; keep the result when the objective is
     higher, and stop at the first try that is not."""
     while True:
         dropped = weakest(draft, ctx)
         if dropped is None:
             return draft
-        cand = greedy(ctx, dropped[1], log)
-        gain = objective(cand, ctx) - objective(draft, ctx)
-        if log:
-            log(f"refill without {dropped[0]}: {gain:+.4f} objective, {'kept' if gain > 0 else 'stop'}")
-        if gain <= 0:
+        cand = greedy(ctx, dropped[1])
+        if objective(cand, ctx) <= objective(draft, ctx):
             return draft
         draft = cand
 
@@ -692,56 +696,17 @@ def composed(plan: Plan, ctx: Context, chosen: Mapping[int, Sequence[Tuple[str, 
     return plan_of(draft, ctx, plan.greedy_objective)
 
 
-def select(ctx: Context, log: Optional[Callable[[str], None]] = None) -> Plan:
+def select(ctx: Context) -> Plan:
     """The plan for one job: the greedy from the most recent experience in full, the refill pass,
     then skills, frame and headline; each experience's slots in profile order."""
     e = ctx.experiences[0]
     start: Draft = {"forms": {e: "compact"}, "slots": {}}
     if len(_stories(ctx, e)) >= 2:
         start = opened({"forms": {}, "slots": {}}, ctx, e)
-    first = greedy(ctx, start, log)
-    best = refill(ctx, first, log)
+    first = greedy(ctx, start)
+    best = refill(ctx, first)
     best = {**best, "slots": dict(sorted(best["slots"].items()))}  # profile order: story ids follow the duties
     return plan_of(best, ctx, round(objective(finish(first, ctx), ctx), 4))
-
-
-def plan_markdown(plan: Plan, pool: Pool) -> str:
-    """The view: lines of the budget, scores, then per experience its slots and texts."""
-    text = {b.id: b.text for block in pool.experiences for s in block.stories for b in s.ladder}
-    text.update(
-        {b.id: b.text for block in pool.experiences for s in block.stories for g in s.groups for b in g.bullets}
-    )
-    blocks = {b.experience: b for b in pool.experiences}
-    frames = {f.id: f.text for f in pool.frames}
-    sc = plan.scores
-    out = [
-        f"# Plan: {plan.title}",
-        "",
-        f"- Lines: {plan.lines} of {plan.budget_lines}",
-        (
-            f"- Objective {sc.objective:.4f} (greedy {plan.greedy_objective:.4f}, refill "
-            f"{sc.objective - plan.greedy_objective:+.4f}); ATS {sc.ats:.4f} (literal {sc.literal:.4f}, tree "
-            f"{sc.tree:.4f}); narrative {sc.narrative:.4f}"
-        ),
-        f"- Headline: {plan.headline or '(S8 writes it)'}",
-        f"- Frame {plan.frame}",
-        f"  > {frames.get(plan.frame, '')}",
-        f"- Skills: {' | '.join(plan.skills)}",
-        "",
-    ]
-    for x in plan.experiences:
-        block = blocks[x.experience]
-        if x.form == "compact":
-            out += [f"## e{x.experience} compact", "", f"- {block.compact.text}", ""]
-            continue
-        out += [f"## e{x.experience} full", "", f"_{block.role_summary.text}_", ""]
-        for s in x.slots:
-            rung = s.rung if isinstance(s.rung, str) else f"r{s.rung}"
-            shown = s.bullets if isinstance(s.rung, str) else s.bullets[:1]
-            out.append(f"- **{s.story} {rung}** ({s.lines} line{'s' * (s.lines != 1)}, relevance {s.relevance:.3f})")
-            out += [f"  - {text[b]}" for b in shown]
-        out.append("")
-    return "\n".join(out)
 
 
 __all__ = [
@@ -759,7 +724,6 @@ __all__ = [
     "greedy",
     "narrative",
     "objective",
-    "plan_markdown",
     "plan_of",
     "recency",
     "refill",

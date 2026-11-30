@@ -180,19 +180,19 @@ class CVRenderer:
         except TemplateError as exc:
             raise LatexCompileError(f"template error: {type(exc).__name__}: {exc}", stage="render") from exc
 
-    def render_document(self, document: Mapping[str, Any], *, stem: str = "cv") -> RenderResult:
+    def render_document(self, document: Mapping[str, Any]) -> RenderResult:
         """Render one flat namespace of CV data and compile it.
 
         The date is added here rather than stored in the document, so a
         re-render of yesterday's file is dated today.
         """
         context = {"generation_date": date.today().strftime("%Y/%m/%d"), **document}
-        return self.compile_tex(self.render_tex(context), stem=stem)
+        return self.compile_tex(self.render_tex(context))
 
-    def compile_tex(self, tex: str, *, stem: str = "cv") -> RenderResult:
+    def compile_tex(self, tex: str) -> RenderResult:
         """Compile LaTeX source to a PDF and report its length."""
         self._write_assets()
-        tex_path = self.work_dir / f"{stem}.tex"
+        tex_path = self.work_dir / "cv.tex"
         tex_path.write_text(tex, encoding="utf-8")
 
         pdf_path = self._run_pdflatex(tex_path)

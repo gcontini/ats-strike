@@ -8,10 +8,6 @@ reply fails on a structural fault only. Code then sets ``outside`` on the leaves
 name literally. Then one attach call per experience, side by side, sees
 the whole tree and that experience's items, context included, and returns each item's leaves.
 Code drops a link it cannot use, with its reason, and clamps a context item's link to level 1.
-
-The tree is stable; links follow the items. With a ``previous`` tree, an experience whose items
-are unchanged keeps its links, hand edits included; a changed one is attached again, and the old
-links of a hand-edited block are listed in ``previous``. ``reshape`` builds a new tree.
 """
 
 from __future__ import annotations
@@ -25,10 +21,8 @@ from typing import (
     Any,
     Callable,
     Dict,
-    Iterable,
     List,
     Mapping,
-    Optional,
     Sequence,
     Tuple,
     TypedDict,
@@ -43,7 +37,7 @@ from common.errors import ModelOutputError
 from common.models import ModelSelector, Usage
 from common.observability import stage
 
-from .items import ProgressFn, add_usage, in_order
+from .items import add_usage, cost, describe, in_order
 from .store import Items
 from .tree_store import (
     ExperienceLinks,
@@ -51,9 +45,7 @@ from .tree_store import (
     Node,
     Tree,
     is_compound,
-    items_sha256,
     level,
-    market_sha256,
     propose_outside,
     structure_faults,
     unasked,
@@ -132,10 +124,6 @@ class AttachReply(BaseModel):
     attach: Dict[str, Any]
 
 
-def _describe(error: ValidationError) -> str:
-    return "\n".join(f"- {'.'.join(map(str, e['loc'])) or '(whole reply)'}: {e['msg']}" for e in error.errors())
-
-
 def _key(node_id: str) -> List[int]:
     return [int(x) if x.isdigit() else 0 for x in node_id.split(".")]
 
@@ -146,7 +134,7 @@ def shape_nodes(raw: Any) -> List[Node]:
     try:
         reply = ShapeReply.model_validate(raw)
     except ValidationError as error:
-        raise ValueError(_describe(error)) from None
+        raise ValueError(describe(error)) from None
     return sorted(
         (
             Node(id=n.id.strip(), name=n.name.strip(), aliases=n.aliases, counts_as=n.counts_as, shape_proven=n.proven)
@@ -195,14 +183,13 @@ def naming_faults(nodes: Sequence[Node], market: Market) -> str:
 
 def build_links(attach: Mapping[str, Any], nodes: Sequence[Node], items: Items, experience: int) -> ExperienceLinks:
     """One experience's links from an attach reply: a link to an unknown item, an unknown node or a
-    non-leaf, or with a bad level, is dropped with its reason; a context link above 1 is clamped."""
+    non-leaf, or with a bad level, is dropped and logged with its reason; a context link above 1 is clamped."""
     known = {n.id for n in nodes}
     own = {i.id: i for i in items.items if i.experience == experience}
     links: Dict[str, Dict[str, int]] = {}
-    dropped: List[dict] = []
     for iid, leaves in attach.items():
         if not isinstance(leaves, Mapping):
-            dropped.append({"item": iid, "leaf": None, "level": leaves, "reason": "not an object of leaves"})
+            logger.info("  e%s: dropped links of %s (not an object of leaves): %s", experience, iid, leaves)
             continue
         for leaf, lvl in leaves.items():
             reason = None
@@ -215,22 +202,10 @@ def build_links(attach: Mapping[str, Any], nodes: Sequence[Node], items: Items, 
             elif isinstance(lvl, bool) or lvl not in (1, 2, 3):
                 reason = "bad level"
             if reason:
-                dropped.append({"item": iid, "leaf": leaf, "level": lvl, "reason": reason})
+                logger.info("  e%s: dropped link %s -> %s at %s (%s)", experience, iid, leaf, lvl, reason)
                 continue
             links.setdefault(iid, {})[leaf] = 1 if own[iid].type == "context" else lvl
-    return ExperienceLinks(
-        experience=experience,
-        items_sha256=items_sha256(items, experience),
-        links={iid: links[iid] for iid in own if iid in links},
-        dropped=dropped,
-    )
-
-
-def old_links(block: ExperienceLinks) -> List[dict]:
-    """A block's links, one dict each, for ``previous``."""
-    return [
-        {"item": iid, "leaf": leaf, "level": lvl} for iid, leaves in block.links.items() for leaf, lvl in leaves.items()
-    ]
+    return ExperienceLinks(experience=experience, links={iid: links[iid] for iid in own if iid in links})
 
 
 # --- the graph ----------------------------------------------------------------------------
@@ -248,13 +223,10 @@ class TreeBuilder:
     """Shapes the competence tree from the items and the market, and links each experience's
     items to its leaves."""
 
-    def __init__(
-        self, *, llm: ModelSelector, shape_prompt: str, attach_prompt: str, progress: Optional[ProgressFn] = None
-    ) -> None:
+    def __init__(self, *, llm: ModelSelector, shape_prompt: str, attach_prompt: str) -> None:
         self.llm = llm
         self.shape_prompt = shape_prompt
         self.attach_prompt = attach_prompt
-        self.progress = progress
         #: Every model call of every build, failed ones included.
         self.usage = Usage()
         self._lock = Lock()
@@ -267,42 +239,12 @@ class TreeBuilder:
         skills: Sequence[str] = (),
         certifications: Sequence[str] = (),
         languages: str = "",
-        previous: Optional[Tree] = None,
-        reshape: bool = False,
-        force: Iterable[int] = (),
     ) -> Tree:
-        """The tree for ``items``: the shape of ``previous`` (a new one when there is none or on
-        ``reshape``), its links copied for experiences whose items are unchanged, the others (and
-        those in ``force``, by experience id) attached, one call each, side by side."""
-        force = set(force)
-        if previous is None or reshape:
-            nodes = self._shape(items, market, skills, certifications, languages)
-            market_hash, old = market_sha256(market), {}
-        else:
-            nodes, market_hash = previous.nodes, previous.market_sha256
-            old = {b.experience: b for b in previous.experiences}
-
-        copied: Dict[int, ExperienceLinks] = {}
-        todo: List[Tuple[int, int]] = []
-        for n, x in enumerate(items.experiences):
-            block = old.get(x.id)
-            if block is not None and block.items_sha256 == items_sha256(items, x.id) and x.id not in force:
-                copied[n] = block
-                self._report(f"e{x.id}: items unchanged, links copied")
-            else:
-                todo.append((n, x.id))
-
-        fresh = iter(self._graph().invoke({"todo": todo, "nodes": nodes, "items": items})["attached"] if todo else [])
-        blocks: List[ExperienceLinks] = []
-        for n, x in enumerate(items.experiences):
-            if n in copied:
-                blocks.append(copied[n])
-                continue
-            block = next(fresh)
-            if x.id in old and old[x.id].edited:
-                block.previous = old_links(old[x.id])
-            blocks.append(block)
-        return Tree(market_sha256=market_hash, nodes=nodes, experiences=blocks)
+        """The tree for ``items``: the shape, then each experience's links, one attach call each, side by side."""
+        nodes = self._shape(items, market, skills, certifications, languages)
+        todo = [(n, x.id) for n, x in enumerate(items.experiences)]
+        blocks = self._graph().invoke({"todo": todo, "nodes": nodes, "items": items})["attached"] if todo else []
+        return Tree(nodes=nodes, experiences=blocks)
 
     # --- the shape --------------------------------------------------------------------
     def _shape(
@@ -318,10 +260,10 @@ class TreeBuilder:
         outside = propose_outside(nodes, skills, certifications, languages)
         nodes = [n.model_copy(update={"outside": outside[n.id]}) if n.id in outside else n for n in nodes]
         count = {k: sum(level(n.id) == k for n in nodes) for k in (1, 2, 3)}
-        self._report(
+        logger.info(
             f"shape: {len(nodes)} nodes ({count[1]} disciplines, {count[2]} competences, {count[3]} leaves, "
             f"{sum(level(n.id) == 3 and not n.shape_proven for n in nodes)} expected ghosts), "
-            f"{len(outside)} outside; {self._cost(usage)}"
+            f"{len(outside)} outside; {cost(usage)}"
         )
         return nodes
 
@@ -382,9 +324,9 @@ class TreeBuilder:
         finally:
             add_usage(self.usage, usage, self._lock)
         work = [i.id for i in items.items if i.experience == e and i.type in ("action", "result")]
-        self._report(
+        logger.info(
             f"e{e}: {sum(map(len, block.links.values()))} links, {sum(i not in block.links for i in work)} of "
-            f"{len(work)} action and result items unlinked, {len(block.dropped)} dropped; {self._cost(usage)}"
+            f"{len(work)} action and result items unlinked; {cost(usage)}"
         )
         return {"answers": [(task["position"], block)]}
 
@@ -412,24 +354,13 @@ class TreeBuilder:
             ]
         raise ModelOutputError(f"{ROLE}: tree {what}: the reply was rejected:\n{problem}", stage=STAGE)
 
-    @staticmethod
-    def _cost(usage: Usage) -> str:
-        return (
-            f"{usage.calls} call(s), {usage.seconds:.0f}s, tokens {usage.input_tokens} in, "
-            f"{usage.thinking_tokens} thinking, {usage.output_tokens} out"
-        )
-
-    def _report(self, line: str) -> None:
-        logger.info("%s", line)
-        if self.progress is not None:
-            self.progress(STAGE, line)
 
 
 def _parse_attach(raw: Any) -> Dict[str, Any]:
     try:
         return AttachReply.model_validate(raw).attach
     except ValidationError as error:
-        raise ValueError(_describe(error)) from None
+        raise ValueError(describe(error)) from None
 
 
 __all__ = [

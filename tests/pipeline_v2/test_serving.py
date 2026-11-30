@@ -13,6 +13,7 @@ import shutil
 import pytest
 from pipeline_helpers import EXAMPLE_CANDIDATE, FakeLLM, section, user_text
 from test_pool import answer as pool_answer
+from test_pool import sized
 from test_tree import answer as tree_answer
 from v2_helpers import cut
 
@@ -84,15 +85,7 @@ def store_calls(llm: FakeLLM) -> int:
 def test_a_full_cache_makes_no_store_call_and_writes_a_cv(tmp_path):
     built = Sink()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
-    assert built.names("CACHE") == [
-        "items.json",
-        "items.md",
-        "tree.json",
-        "tree.md",
-        "pool.json",
-        "pool.md",
-        "review.md",
-    ]
+    assert built.names("CACHE") == ["items.json", "tree.json", "pool.json"]
     (tmp_path / "b").mkdir()
     llm, sink = fake(), Sink()
     summary = Pipeline(llm=llm).cv({**pack(), **built.cache()}, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
@@ -101,12 +94,30 @@ def test_a_full_cache_makes_no_store_call_and_writes_a_cv(tmp_path):
     assert (resources_dir() / "sys_prompt_highlight.txt").read_text(encoding="utf-8").strip() in system
     assert sink.names("CACHE") == []
     assert sink.statuses == ["Job reading", "Content choice", "Polish", "Highlight", "Page layout"]
-    steps = [f"steps/{n}.{x}" for n in ("allocation", "plan") for x in ("json", "md")]
-    assert sink.names("CV") == [*steps, "steps/varnish.json", "steps/varnish.md", "cv.json", "cv.tex", "cv.pdf"]
+    steps = [f"steps/{n}.json" for n in ("allocation", "plan", "varnish")]
+    assert sink.names("CV") == [*steps, "cv.json", "cv.tex", "cv.pdf"]
     pdf = next(o.content for o in sink.outputs if o.name == "cv.pdf")
     assert pdf.startswith(b"%PDF") and summary.startswith("done, ") and summary.endswith("2 page(s)")
     document = json.loads(next(o.content for o in sink.outputs if o.name == "cv.json"))
     assert document["name"] == json.loads((EXAMPLE_CANDIDATE / "candidate_data.json").read_text())["name"]
+
+
+@needs_latex
+def test_a_ladder_bullet_that_fills_another_rung_moves_there_and_pool_json_is_stored_again(tmp_path):
+    built = Sink()
+    Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
+    pool = json.loads(built.cache()["cache/pool.json"])
+    story = pool["experiences"][0]["stories"][0]
+    assert story["ladder"][0]["id"] == f"{story['story']}.r1.a"
+    story["ladder"][0]["text"] = sized("Ran", 110)  # 2 lines on rung 1
+    (tmp_path / "b").mkdir()
+    sink = Sink()
+    cache = {**built.cache(), "cache/pool.json": json.dumps(pool).encode()}
+    Pipeline(llm=fake()).cv({**pack(), **cache}, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
+    assert sink.names("CACHE") == ["pool.json"]
+    stored = json.loads(sink.cache()["cache/pool.json"])
+    ladder = stored["experiences"][0]["stories"][0]["ladder"]
+    assert [r["id"] for r in ladder if r["text"] == sized("Ran", 110)] == [f"{story['story']}.r2.c"]
 
 
 @needs_latex

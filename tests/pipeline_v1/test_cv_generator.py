@@ -44,7 +44,7 @@ def renders(monkeypatch):
     plus one — so the trim has something to cut."""
     seen = []
 
-    def fake_render(self, document, *, stem="cv"):
+    def fake_render(self, document):
         seen.append(document)
         duties = sum(len(e["duties"]) for e in document["experiences"])
         pages = 1 + duties // 5

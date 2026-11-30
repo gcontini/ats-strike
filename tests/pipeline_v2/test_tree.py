@@ -14,7 +14,7 @@ import time
 import pytest
 
 from common.errors import ModelOutputError
-from pipeline_v2 import ROLES, Items, TreeBuilder, leaf_status, resources_dir, tree_markdown, validate_tree
+from pipeline_v2 import ROLES, Items, TreeBuilder, leaf_status, resources_dir
 from pipeline_v2 import tree_store
 from pipeline_v2.store import ExperienceItems, Item
 from pipeline_v2.tree import attach_input, build_links, parse_shape
@@ -24,9 +24,6 @@ from pipeline_v2.tree_store import (
     MarketTerm,
     Node,
     Tree,
-    checks,
-    items_sha256,
-    market_sha256,
     propose_outside,
     tree_dump,
 )
@@ -60,9 +57,9 @@ def hand_items() -> Items:
         it("e1.i03", "action", "Answered the phone."),
     ]
     experiences = [
-        ExperienceItems(id=e, sha256="", months=12, weights=[], context=[], stories=[], coverage=1.0) for e in (0, 1)
+        ExperienceItems(id=e, months=12, weights=[], context=[], stories=[], coverage=1.0) for e in (0, 1)
     ]
-    return Items(profile_sha256="", experiences=experiences, items=items)
+    return Items(experiences=experiences, items=items)
 
 
 def n(id_: str, name: str, **fields) -> Node:
@@ -114,10 +111,9 @@ def hand_tree(items: Items = None) -> Tree:
         1: {"e1.i01": {"1.2.1": 2}, "e1.i02": {"2.2.1": 1}},
     }
     return Tree(
-        market_sha256=market_sha256(MARKET),
         nodes=[x.model_copy() for x in NODES],
         experiences=[
-            ExperienceLinks(experience=e, items_sha256=items_sha256(items, e), links=links[e]) for e in (0, 1)
+            ExperienceLinks(experience=e, links=links[e]) for e in (0, 1)
         ],
     )
 
@@ -185,115 +181,11 @@ def test_propose_outside_names_the_source():
     }
 
 
-# --- checks ------------------------------------------------------------------------------------
-def test_checks_on_a_hand_made_tree(monkeypatch):
+# --- the file ---------------------------------------------------------------------------------------
+def test_a_tree_survives_its_file():
     tree = hand_tree()
-    nodes = {x.id: x for x in tree.nodes}
-    nodes["1.3"].name = "Linux and Windows administration"
-    nodes["2.1"].name = "CI/CD"  # a slash term, not a compound
-    nodes["1.1.2"].aliases = ["K8s"]  # also on Kubernetes
-    nodes["1.1"].counts_as = ["Docker"]  # a child in its parent's counts-as: redundant
-    nodes["1"].aliases = ["Terraform"]  # a descendant's name as an alias: wrong
-    found = checks(tree, hand_items(), MARKET)
-    assert found["compound_names"] == ["1.3"]
-    assert found["two_nodes"] == [
-        {"term": "k8s", "nodes": ["1.1.1", "1.1.2"]},
-        {"term": "terraform", "nodes": ["1", "1.2.1"]},
-    ]
-    assert [t["term"] for t in found["unasked"]] == ["DevOps"]  # Scrum is a counts-as term; Fortran is rare
-    assert found["unlinked_items"] == ["e1.i03"]
-    assert found["broad"] == []
-    assert found["ghosts_expected"] == ["1.1.2"]
-    assert found["ghosts_named"] == [{"leaf": "1.1.3", "items": ["e0.i03"]}]
-    assert found["weak"] == ["1.2.1", "1.3.1", "1.3.2", "2.1.1"]
-    assert found["market_changed"] == []
-    monkeypatch.setattr(tree_store, "BROAD", 1)
-    assert checks(tree, hand_items(), MARKET)["broad"] == ["1.1.1", "2.2.1"]
-
-
-def test_a_changed_market_asks_for_a_reshape():
-    market = MARKET.model_copy(update={"corpus_jobs": 2800})
-    assert checks(hand_tree(), hand_items(), market)["market_changed"] == [
-        "the market list changed since the shape: reshape to use it"
-    ]
-
-
-# --- validate_tree -------------------------------------------------------------------------------
-def test_a_fresh_tree_validates_and_survives_its_file():
-    tree = hand_tree()
-    assert validate_tree(tree, hand_items()) == []
     again = Tree.model_validate_json(tree_dump(tree))
     assert again == tree
-
-
-def test_validate_reports_a_hand_edited_file():
-    tree = hand_tree()
-    tree.nodes += [
-        n("1.4", "Monitoring"),
-        n("3.1.1", "Orphan"),
-        n("1.1.1", "Kubernetes again"),
-        n("1.1.1.1", "Too deep"),
-    ]
-    links = tree.experiences[0].links
-    links["e9.i01"] = {"1.1.1": 3}
-    links["e0.i02"] = {"1.1": 2, "9.9.9": 1, "1.3.2": 5}
-    links["e0.i01"]["2.1.1"] = 2
-    problems = validate_tree(tree, hand_items())
-    for expected in [
-        "3.1.1: no parent 3.1",
-        "1.1.1: two nodes have this id",
-        "1.1.1.1: deeper than three levels",
-        "1.4 Monitoring: no children",
-        "e0: links e9.i01, which is not one of its items",
-        "e0.i02: linked to 1.1, which is not a leaf",
-        "e0.i02: linked to 9.9.9, which does not exist",
-        "e0.i02: level 5 on 1.3.2 (1-3)",
-        "e0.i01: a context item at level 2 on 2.1.1: it counts as 1",
-    ]:
-        assert expected in problems
-
-
-def test_validate_reports_items_changed_since_they_were_attached():
-    items = hand_items()
-    tree = hand_tree(items)
-    items.items[4].text = "Wrote Terraform and Pulumi modules."
-    items.experiences.append(
-        ExperienceItems(id=2, sha256="", months=1, weights=[], context=[], stories=[], coverage=1.0)
-    )
-    assert validate_tree(tree, items) == [
-        "e2: not attached",
-        "e1: its items changed since they were attached: re-attach it",
-    ]
-
-
-def test_items_sha256_is_stable_and_follows_the_text():
-    items = hand_items()
-    assert items_sha256(items, 0) == items_sha256(hand_items(), 0)
-    before = items_sha256(items, 1)
-    items.items[5].tags = ["other"]  # tags are not what the attach call sees
-    assert items_sha256(items, 1) == before
-    items.items[5].text += " Twice."
-    assert items_sha256(items, 1) != before
-    assert items_sha256(items, 0) == items_sha256(hand_items(), 0)
-
-
-# --- the view ---------------------------------------------------------------------------------------
-def test_the_view_puts_the_checks_first_and_shows_what_a_weak_leaf_rests_on():
-    page = tree_markdown(hand_tree(), hand_items(), MARKET)
-    assert page.index("## To check") < page.index("## The tree")
-    assert "2 disciplines, 5 competences, 9 leaves: 3 proven, 4 weak, 2 ghost." in page
-    weak = page.split("### Weak leaves")[1].split("###")[0]
-    assert "- **1.2.1 Terraform**" in weak
-    assert "  - level 2: e1.i01 (action) Wrote Terraform modules for the staging stack." in weak
-    ghosts = page.split("### Ghosts an item may prove")[1].split("###")[0]
-    assert "- **1.1.2 OpenShift** (the shape expected it proven)" in ghosts
-    assert "  - named in e0.i03 (action) Deployed the services on Kubernetes." in ghosts
-    assert "- 2.2.2 English: languages" in page
-    assert "- asked, no node carries it: DevOps (2 jobs, asked 3.0%, in 13.4% of JDs)" in page
-    assert "- no leaf proves e1.i03 (action) Answered the phone." in page
-    assert "  - 1.1.1 Kubernetes · proven _(also: K8s)_ · 9 jobs, asked 5.0%, in 20.0% of JDs" in page
-    assert "  - 2.1.1 Agile · WEAK _(counts as: Scrum, Kanban)_" in page
-    assert "    - 3 · e0.i03 (action) Deployed the services on Kubernetes." in page
 
 
 # --- the replies ------------------------------------------------------------------------------------
@@ -342,13 +234,6 @@ def test_build_links_drops_what_it_cannot_use_and_clamps_context():
         0,
     )
     assert block.links == {"e0.i01": {"2.1.1": 1}, "e0.i02": {"1.3.2": 2}}
-    assert [(d["item"], d["leaf"], d["reason"]) for d in block.dropped] == [
-        ("e0.i02", "1.3", "not a leaf"),
-        ("e0.i02", "7.7.7", "unknown node"),
-        ("e0.i02", "1.3.1", "bad level"),
-        ("e1.i01", "1.2.1", "not an item of this experience"),
-        ("e0.i03", None, "not an object of leaves"),
-    ]
 
 
 # --- the graph ----------------------------------------------------------------------------------------
@@ -426,7 +311,6 @@ def test_first_build_one_shape_call_then_one_attach_call_per_experience(example_
     assert "FIXED SECTIONS:\nSkills list: " + "; ".join(profile["skills"]) in shape_text
     assert "Kubernetes | jobs 9 | asked 5.0% | share 20.0%" in shape_text
     assert all(i.text in shape_text for i in example_items.items)
-    assert validate_tree(tree, example_items) == []
     outside = {x.id: x.outside for x in tree.nodes if x.outside}
     assert outside == {"1.1.1": "skills list", "1.2.1": "skills list", "2.2.2": "languages"}
 
@@ -459,7 +343,6 @@ def test_answers_land_on_their_own_experience_whatever_order_the_calls_finish(ex
         assert all(iid.startswith(f"e{block.experience}.") for iid in block.links)
         context = [i.id for i in example_items.items if i.experience == block.experience and i.type == "context"]
         assert all(block.links[iid] == {"2.1.1": 1} for iid in context)  # asked at 2, clamped
-    assert validate_tree(tree, example_items) == []
 
 
 def test_a_failed_call_fails_the_build_with_stage_skill_tree(example_items):
@@ -507,53 +390,6 @@ def test_a_bad_link_is_dropped_with_its_reason(example_items):
     tree = build(fake(bad), example_items)
     block = tree.experiences[0]
     assert list(block.links.values()) == [{"1.1.1": 1}]  # the first item is context: clamped
-    assert [d["reason"] for d in block.dropped] == ["not a leaf", "not an item of this experience"]
-    assert "dropped link e9.i99 -> 1.1.1 (not an item of this experience)" in tree_markdown(
-        tree, example_items, GRAPH_MARKET
-    )
-
-
-def test_unchanged_items_make_no_call(example_items):
-    first = build(fake(), example_items)
-    llm = fake()
-    again = build(llm, example_items, previous=first)
-    assert llm["compile"].calls == []
-    assert again == first
-
-
-def test_force_attaches_an_unchanged_experience_again(example_items):
-    first = build(fake(), example_items)
-    llm = fake()
-    build(llm, example_items, previous=first, force=[3])
-    assert len(llm["compile"].calls) == 1
-    assert item_lines(llm["compile"].calls[0])[0].startswith("e3.")
-
-
-def test_one_changed_experience_one_attach_call_and_its_hand_edits_listed(example_items):
-    first = Tree.model_validate_json(tree_dump(build(fake(), example_items)))
-    first.experiences[3].edited = True
-    first.experiences[3].links[next(iter(first.experiences[3].links))] = {"1.2.1": 2}  # by hand
-    first.experiences[1].edited = True
-    first.experiences[1].links.popitem()
-    items = copy(example_items)
-    next(i for i in items.items if i.experience == 3 and i.type == "action").text += " Twice."
-    llm = fake()
-    again = build(llm, items, previous=first)
-    assert len(llm["compile"].calls) == 1
-    assert [b for k, b in enumerate(again.experiences) if k != 3] == [
-        b for k, b in enumerate(first.experiences) if k != 3
-    ]
-    block = again.experiences[3]
-    assert {"item": next(iter(first.experiences[3].links)), "leaf": "1.2.1", "level": 2} in block.previous
-    assert not block.edited and validate_tree(again, items) == []
-    assert "hand-edited link before the re-attach" in tree_markdown(again, items, GRAPH_MARKET)
-
-
-def test_reshape_one_shape_call_and_every_attach_call(example_items):
-    first = build(fake(), example_items)
-    llm = fake()
-    build(llm, example_items, previous=first, reshape=True)
-    assert len(llm["compile"].calls) == 6 and is_shape(llm["compile"].calls[0])
 
 
 def correction(llm) -> str:

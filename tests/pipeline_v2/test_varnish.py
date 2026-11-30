@@ -13,11 +13,11 @@ from pipeline_helpers import FakeLLM, user_text
 from test_document import FRAME, PROFILE
 from test_select import store
 
-from pipeline_v2 import ROLES, Varnisher, resources_dir, varnish_markdown
+from pipeline_v2 import ROLES, Varnisher, resources_dir
 from pipeline_v2 import select as sel
 from pipeline_v2.allocate import Allocation, Requirement
 from pipeline_v2.document import document
-from pipeline_v2.pool_store import Frame, Rung, StoryPool
+from pipeline_v2.pool_store import Bullet, Frame, StoryPool
 from pipeline_v2.varnish import chosen
 
 #: The job: Terraform and Kubernetes are in the CV already; infrastructure as code is backed but
@@ -53,7 +53,7 @@ def make_job(third: bool = False) -> tuple:
     next(r for r in pool.experiences[0].stories[0].ladder if r.id == "e0.s01.r2.b").text = WORDING_B
     if third:
         ladder = [
-            Rung(id=f"e0.s03.r{r}.a", rung=r, wording="a", text=t, covers=["e0.i02"])
+            Bullet(id=f"e0.s03.r{r}.a", text=t, covers=["e0.i02"])
             for r, t in ((1, THIRD), (2, THIRD_R2))
         ]
         pool.experiences[0].stories.append(StoryPool(story="e0.s03", ladder=ladder))
@@ -120,8 +120,6 @@ def test_a_candidate_the_plan_left_out_is_swapped_in_within_the_lines():
     assert doc["experiences"][0]["duties"][0] == THIRD
     asked = user_text(llm["varnish"].calls[0])
     assert "  e0.s03.r1 (1 line, score " in asked and "  e0.s03.r2 (2 lines, score " in asked
-    view = varnish_markdown(out, job[0], composed)
-    assert "- e0: e0.s03.r1.a (swapped in), e0.s01.r2.a; left out e0.s02" in view
     # two lines more than the plan's three
     out, *_ = run(job, compose={"experiences": {"e0": ["e0.s03.r2.a", "e0.s01.r2.a"]}})
     assert out.kept == {0: "4 lines, over 3"}
@@ -140,7 +138,6 @@ def test_a_composition_code_refuses_keeps_the_plan_slots(job, ids, reason):
     out, doc, _, composed = run(job, compose={"experiences": {"e0": ids}})
     assert out.kept == {0: reason} and out.picks == {}
     assert composed.experiences == job[0].experiences
-    assert f"  - kept the plan's slots: {reason}" in varnish_markdown(out, job[0], composed)
 
 
 def test_a_group_is_named_by_its_id_and_counts_its_bullets():
@@ -210,7 +207,6 @@ def test_a_terms_in_replacement_is_applied(job):
     assert "[e0.s01.r2.a] (at most 192 characters, now 150)" in asked
     assert out.offered == ["IaC", "Infrastructure as Code"] and [r.target for r in out.applied] == ["e0.s01.r2.a"]
     assert doc["experiences"][0]["duties"][0] == old.replace("on the platform", "on the IaC platform", 1)
-    assert "Applied:\n\n- **e0.s01.r2.a**" in varnish_markdown(out, plan, composed)
 
 
 def test_replacements_that_add_a_line_or_an_unoffered_term_are_refused(job):

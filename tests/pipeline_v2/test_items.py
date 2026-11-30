@@ -14,9 +14,9 @@ from datetime import date
 import pytest
 
 from common.errors import ModelOutputError
-from pipeline_v2 import ROLES, ItemCompiler, Items, items_markdown, resources_dir, validate
-from pipeline_v2.items import build_experience
-from pipeline_v2.store import Item, check_sources, coverage, experience_sha256, months
+from pipeline_v2 import ROLES, ItemCompiler, resources_dir
+from pipeline_v2.items import ReplyItem, _drop_reason, build_experience
+from pipeline_v2.store import Item, check_sources, coverage, months
 
 from pipeline_helpers import FakeLLM, section, user_text
 from v2_helpers import cut, raw
@@ -109,14 +109,6 @@ def test_unreadable_dates_give_none(dates):
     assert months(dates, TODAY) is None
 
 
-# --- experience_sha256 ----------------------------------------------------------------------
-def test_the_hash_ignores_key_order_and_whitespace():
-    reordered = json.loads(json.dumps(dict(reversed(list(EXP.items()))), indent=4))
-    assert experience_sha256(reordered) == experience_sha256(EXP)
-    changed = {**EXP, "duties": [*EXP["duties"][:2], "Presented the plan to management twice."]}
-    assert experience_sha256(changed) != experience_sha256(EXP)
-
-
 # --- build_experience -------------------------------------------------------------------------
 PORTING = [
     raw(1, -1, "context", ["A team of five ran the billing platform"], 0),
@@ -143,7 +135,7 @@ def test_ids_are_numbered_in_reply_order_and_story_items_put_context_first():
     # context first, then the actions and results in profile order (duty 0 before duty 1)
     assert porting.items == ["e2.i05", "e2.i03", "e2.i04", "e2.i02"]
     assert porting.anchor == ["e2.i05", "e2.i03"]
-    assert entry.months == 63 and entry.sha256 == experience_sha256(EXP)
+    assert entry.months == 63
     assert entry.coverage > 0.8
 
 
@@ -156,7 +148,7 @@ def test_story_0_and_a_story_with_no_action_or_result_go_to_the_experience_conte
     assert entry.stories[1].items == [by_text["text 7"].id]
 
 
-def test_the_anchor_keeps_an_item_outside_its_story_for_the_view_and_loses_a_dropped_one():
+def test_the_anchor_keeps_an_item_outside_its_story_and_loses_a_dropped_one():
     stories = [
         {"n": 1, "title": "Billing engine porting to Java", "anchor": [7, 99]},
         {"n": 3, "title": "Plan presentation to management", "anchor": [7]},
@@ -164,9 +156,6 @@ def test_the_anchor_keeps_an_item_outside_its_story_for_the_view_and_loses_a_dro
     entry, items = build_experience(EXP, reply([r for r in PORTING if r["story"] != 2], stories), TODAY)
     presentation = next(i for i in items if i.text == "text 7").id
     assert entry.stories[0].anchor == [presentation]
-    assert f"e2.s01: anchor {presentation} is not in the story" in validate(
-        {"experiences": [EXP]}, Items(profile_sha256="", experiences=[entry], items=items)
-    )
 
 
 def test_one_weight_per_duty_the_first_given():
@@ -178,8 +167,6 @@ def test_one_weight_per_duty_the_first_given():
     ]
     entry, items = build_experience(EXP, reply(PORTING, STORIES, duties), TODAY)
     assert [(w.duty, w.weight, w.why) for w in entry.weights] == [(0, 3, "the main work"), (1, 2, "recurring")]
-    problems = validate({"experiences": [EXP]}, Items(profile_sha256="", experiences=[entry], items=items))
-    assert "e2: no weight for duty 2" in problems
 
 
 def test_what_cannot_be_trusted_is_dropped_with_its_reason():
@@ -193,8 +180,8 @@ def test_what_cannot_be_trusted_is_dropped_with_its_reason():
         raw(14, 9, "action", ["Ported"], 1),
     ]
     entry, items = build_experience(EXP, reply(PORTING + bad, STORIES), TODAY)
-    assert len(items) == 7
-    assert [d["reason"] for d in entry.dropped] == [
+    assert [i.text for i in items] == [f"text {n}" for n in range(1, 8)]
+    assert [_drop_reason(EXP, ReplyItem(**b), [1, 2, 3]) for b in bad] == [
         "no source",
         "span not verbatim: ['Led a team of 40']",
         "unknown story 5",
@@ -203,19 +190,6 @@ def test_what_cannot_be_trusted_is_dropped_with_its_reason():
         "an action outside any story",
         "unknown duty 9",
     ]
-    assert [d["text"] for d in entry.dropped] == [f"text {n}" for n in range(8, 15)]
-
-
-def test_hard_limits_are_reported_never_truncated():
-    many = [raw(n, 0, "action", ["Ported"], 1, tags=[f"t{k}" for k in range(7)]) for n in range(1, 16)]
-    stories = [{"n": 1, "title": " ".join(["word"] * 13), "anchor": [1, 2, 3, 4]}]
-    entry, items = build_experience(EXP, reply(many, stories), TODAY)
-    assert len(items) == 15 and len(entry.stories[0].anchor) == 4 and len(items[0].tags) == 7
-    problems = validate({"experiences": [EXP]}, Items(profile_sha256="", experiences=[entry], items=items))
-    assert "e2.s01: 15 action and result items (limit 14)" in problems
-    assert "e2.s01: anchor of 4 items (limit 1-3)" in problems
-    assert "e2.s01: title of 13 words (limit 12)" in problems
-    assert "e2.i01: 7 tags (limit 1-6)" in problems
 
 
 def test_a_reply_that_does_not_validate_raises():
@@ -223,65 +197,6 @@ def test_a_reply_that_does_not_validate_raises():
 
     with pytest.raises(ValidationError):
         build_experience(EXP, {"items": PORTING, "stories": STORIES}, TODAY)
-
-
-# --- validate and the view --------------------------------------------------------------------
-def built() -> Items:
-    entry, items = build_experience(EXP, reply(PORTING, STORIES), TODAY)
-    return Items(profile_sha256="", experiences=[entry], items=items)
-
-
-def test_a_fresh_compile_validates():
-    assert validate({"experiences": [EXP]}, built()) == []
-
-
-def test_validate_reports_hand_edits_that_break_the_store_and_keeps_them():
-    store = built()
-    reports = store.items[1]
-    reports.text, reports.source, reports.edited = "Rewrote the yearly reports.", ["rewrote the yearly reports"], True
-    store.items[3].story = "e2.s02"  # moved in the item, not in the story lists
-    store.experiences[0].weights = store.experiences[0].weights[:2]
-    problems = validate({"experiences": [EXP]}, store)
-    assert problems == [
-        "e2: no weight for duty 2",
-        "e2.i04: listed in e2.s01, but its story is e2.s02",
-        "e2.i02: span not verbatim in the profile: ['rewrote the yearly reports']",
-    ]
-    assert store.items[1].text == "Rewrote the yearly reports."
-
-
-def test_validate_reports_a_changed_experience_and_unreadable_dates():
-    changed = {**EXP, "dates": "since 2016"}
-    problems = validate({"experiences": [changed]}, built())
-    assert "e2: the profile's experience changed since it was compiled: recompile it" in problems
-    assert validate({"experiences": [EXP, {**EXP, "id": 3}]}, built()) == ["e3: not compiled"]
-
-
-def test_the_view_lists_weights_context_anchors_and_drops():
-    duties = [
-        {"duty": 0, "weight": 3, "why": "the main work"},
-        {"duty": 1, "weight": 2, "why": "recurring"},
-        {"duty": 2, "weight": 1, "why": "once"},
-    ]
-    entry, items = build_experience(EXP, reply(PORTING + [raw(8, 0, "action", ["Led 40"], 1)], STORIES, duties), TODAY)
-    page = items_markdown({"experiences": [EXP]}, Items(profile_sha256="", experiences=[entry], items=items))
-    assert "## e2 · Engineer, Acme · March 2016 -- May 2021 · 63 months" in page
-    assert "- duty 0: **3** · the main work — Ported the billing engine from notebooks" in page
-    assert "- duty 2: **1** · once — Presented the plan to management once." in page
-    context = page.split("**Experience context**")[1].split("###")[0]
-    assert "**e2.i01** (context, role summary) text 1" in context
-    assert "**e2.i06** (context, duty 2) text 6" in context
-    assert "### e2.s01 · Billing engine porting to Java" in page
-    assert "- **e2.i05** (anchor, context, duty 0) text 5" in page
-    assert "- **e2.i04** (result, did, duty 0) text 4" in page
-    assert "**Dropped**" in page and "(span not verbatim: ['Led 40']) text 8" in page
-
-
-def test_the_view_joins_a_title_given_several_ways():
-    exp = {**EXP, "title": ["Engineer", "Developer"]}
-    entry, items = build_experience(exp, reply(PORTING, STORIES), TODAY)
-    page = items_markdown({"experiences": [exp]}, Items(profile_sha256="", experiences=[entry], items=items))
-    assert "## e2 · Engineer / Developer, Acme ·" in page
 
 
 # --- the graph ---------------------------------------------------------------------------------------
@@ -298,7 +213,7 @@ def fake(*replies) -> FakeLLM:
 
 def test_one_call_per_experience_shown_only_that_experience(profile, candidate_data):
     llm = fake()
-    store = compiler(llm).compile(profile, today=TODAY)
+    compiler(llm).compile(profile, today=TODAY)
     calls = llm["compile"].calls
     assert len(calls) == len(profile["experiences"]) == 5
     for call in calls:
@@ -310,7 +225,6 @@ def test_one_call_per_experience_shown_only_that_experience(profile, candidate_d
         assert not [d for e in others for d in e["duties"] if d in text]
         assert candidate_data["email"] not in text and candidate_data["phone"] not in text
         assert profile["skills"][0] not in text
-    assert validate(profile, store) == []
 
 
 def test_the_answers_land_on_their_own_experience_whatever_order_the_calls_finish(profile):
@@ -328,7 +242,6 @@ def test_the_answers_land_on_their_own_experience_whatever_order_the_calls_finis
         mine = [i for i in store.items if i.experience == exp["id"]]
         assert [i.text for i in mine if i.duty >= 0] == exp["duties"]
         assert all(i.id.startswith(f"e{exp['id']}.i") for i in mine)
-    assert validate(profile, store) == []
 
 
 def test_a_failed_call_fails_the_compile_with_stage_profile_breakdown(profile):
@@ -371,56 +284,8 @@ def test_an_invalid_reply_fails_after_its_correction(profile):
     assert "duties.0.weight" in str(caught.value)
 
 
-# --- regeneration ----------------------------------------------------------------------------
-def test_an_unchanged_profile_makes_no_call(profile):
-    first = compiler(fake()).compile(profile, today=TODAY)
-    llm = fake()
-    again = compiler(llm).compile(profile, today=TODAY, previous=first)
-    assert llm["compile"].calls == []
-    assert again.model_dump_json() == first.model_dump_json()
-
-
-def test_force_recompiles_an_unchanged_experience(profile):
-    first = compiler(fake()).compile(profile, today=TODAY)
-    llm = fake()
-    compiler(llm).compile(profile, today=TODAY, previous=first, force=[3])
-    assert [section(c, "EXPERIENCE")["duties"] for c in llm["compile"].calls] == [profile["experiences"][3]["duties"]]
-
-
-def test_one_changed_experience_makes_one_call_and_lists_its_previous_edits(profile):
-    first = Items.model_validate_json(compiler(fake()).compile(profile, today=TODAY).model_dump_json())
-    # hand edits: an item of e0 and one of e1, a weight and a merge in e0
-    for exp_id in (0, 1):
-        edited = next(i for i in first.items if i.experience == exp_id and i.duty == 0)
-        edited.text, edited.edited = edited.text + " (by hand)", True
-    e0 = first.experiences[0]
-    e0.weights[1].weight, e0.weights[1].why, e0.weights[1].edited = 3, "my main work", True
-    e0.weights[2].weight = 1  # changed with nobody marking it: not a hand edit
-    e0.stories[0].merged = ["e0.s09"]
-    kept = {x.id: x.model_dump_json() for x in first.experiences}
-
-    profile["experiences"][0]["duties"][2] += " Twice."
-    llm = fake()
-    again = compiler(llm).compile(profile, today=TODAY, previous=first)
-
-    assert len(llm["compile"].calls) == 1
-    for x in again.experiences[1:]:
-        assert x.model_dump_json() == kept[x.id]
-    assert [i for i in again.items if i.experience == 1] == [i for i in first.items if i.experience == 1]
-    assert any(i.text.endswith("(by hand)") for i in again.items if i.experience == 1)
-    previous = again.experiences[0].previous
-    assert [p["what"] for p in previous] == ["item", "weight", "story"]
-    assert previous[0]["text"].endswith("(by hand)")
-    assert previous[1] == {"what": "weight", "duty": 1, "weight": 3, "why": "my main work", "new": 2}
-    assert previous[2]["merged"] == ["e0.s09"]
-    assert not any(i.edited for i in again.items if i.experience == 0)
-    page = items_markdown(profile, again)
-    assert "**Previous hand edits, to re-apply**" in page
-    assert "- duty 1: weight set by hand to 3 (my main work), the recompile gave 2" in page
-
-
 # --- S1 carry-overs ------------------------------------------------------------------------------
-def test_a_story_that_lost_its_work_to_drops_is_kept_and_reported():
+def test_a_story_that_lost_its_work_to_drops_is_kept():
     """Only a story the reply gave no action or result is dissolved; story 3's one action is dropped."""
     lost = [r for r in PORTING if r["n"] != 7] + [
         raw(7, 2, "action", ["Presented it to the board"], 3),
@@ -430,20 +295,6 @@ def test_a_story_that_lost_its_work_to_drops_is_kept_and_reported():
     assert [s.title for s in entry.stories] == ["Billing engine porting to Java", "Plan presentation to management"]
     kept = entry.stories[1]
     assert [next(i.text for i in items if i.id == iid) for iid in kept.items] == ["text 8"]
-    assert entry.dropped[0]["story_id"] == kept.id
-    problems = validate({"experiences": [EXP]}, Items(profile_sha256="", experiences=[entry], items=items))
-    assert f"{kept.id}: no action or result left: its items were dropped" in problems
+    assert "text 7" not in [i.text for i in items]
     # the context-only story 2 is still dissolved
     assert next(i for i in items if i.text == "text 6").story is None
-
-
-def test_an_edited_weight_is_marked_in_the_view_and_old_files_load():
-    store = built()
-    old = json.loads(store.model_dump_json())
-    for w in old["experiences"][0]["weights"]:
-        del w["edited"]
-    assert not any(w.edited for w in Items.model_validate(old).experiences[0].weights)
-    store.experiences[0].weights[0].edited = True
-    page = items_markdown({"experiences": [EXP]}, store)
-    assert "- duty 0: **2** · w (edited) — Ported the billing engine" in page
-    assert "(edited)" not in page.split("- duty 1:")[1].split("\n")[0]

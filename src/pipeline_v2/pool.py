@@ -10,15 +10,9 @@ ladder call.
 
 A reply that does not parse (it is parsed here, so a broken JSON goes back with where it breaks),
 misses a story it was given, or has a rung outside 1-3 or a wording other than a/b goes back once
-with the fault, then fails. Code assigns every id, moves a rung bullet that fills fewer lines than
-its rung down to the rung it fills (as wording c, d, ...), and drops a second bullet for one rung
-and wording, a group of a short story or a fourth group, each with its reason;
-every other fault is a check of the view (:func:`~.pool_store.pool_checks`), never a second call.
-
-Pieces follow the items. With a ``previous`` pool, an experience whose items and stories are
-unchanged (:func:`~.pool_store.shown_sha256`) keeps its block, hand edits included; a changed one (or one in ``force``) is written again, and the
-hand-edited pieces of its old block are listed in ``previous``. Skill phrases and frames are
-written on the first run or with ``profile_level``, and copied otherwise.
+with the fault, then fails. Code assigns every id, moves a rung bullet to the rung it fills (as
+wording c, d, ...), and drops a second bullet for one rung and wording, a group of a short story or
+a fourth group, each with its reason; every other fault is left as written, never a second call.
 """
 
 from __future__ import annotations
@@ -34,7 +28,6 @@ from typing import (
     Any,
     Callable,
     Dict,
-    Iterable,
     List,
     Mapping,
     Optional,
@@ -52,7 +45,7 @@ from common.errors import ModelOutputError
 from common.models import ModelSelector, Usage
 from common.observability import stage
 
-from .items import ProgressFn, add_usage, in_order
+from .items import add_usage, cost, describe, in_order
 from .pool_store import (
     LONG,
     MAX_GROUPS,
@@ -62,15 +55,12 @@ from .pool_store import (
     Group,
     Line,
     Pool,
-    Rung,
     Skill,
     StoryPool,
     career_years,
+    fills,
     item_weights,
-    level_sha256,
-    lines,
     settle_ladder,
-    shown_sha256,
     story_work,
 )
 from .store import Item, Items, Story, _plain, squash
@@ -233,10 +223,6 @@ class ProfileReply(BaseModel):
     frames: List[ReplyFrame]
 
 
-def _describe(error: ValidationError) -> str:
-    return "\n".join(f"- {'.'.join(map(str, e['loc'])) or '(whole reply)'}: {e['msg']}" for e in error.errors())
-
-
 def json_object(text: str) -> dict:
     """A reply's JSON object, a Markdown fence around it allowed. Raises ``ValueError`` saying where
     the JSON breaks: the selector's lenient parser gives up on a mismatched bracket without saying
@@ -261,7 +247,7 @@ def _validated(model: type, raw: Any) -> Any:
     try:
         return model.model_validate(raw)
     except ValidationError as error:
-        raise ValueError(_describe(error)) from None
+        raise ValueError(describe(error)) from None
 
 
 def parse_experience(raw: Any) -> ExperienceReply:
@@ -288,32 +274,25 @@ def parse_ladder(raw: Any, asked: Sequence[str]) -> LadderReply:
     return reply
 
 
-def _bullet(cls: type, bid: str, b: ReplyBullet, **extra: Any) -> Any:
-    return cls(id=bid, text=squash(b.text), covers=b.covers, **extra)
+def _bullet(bid: str, b: ReplyBullet) -> Bullet:
+    return Bullet(id=bid, text=squash(b.text), covers=b.covers)
 
 
-def build_story(story: Story, reply: ReplyStory, work: int) -> Tuple[StoryPool, List[dict]]:
-    """One story's pool from its reply, with code's ids; and what code dropped, each with its reason:
-    a second bullet for one rung and wording, an empty bullet, a group of a short story, a fourth
-    group. A rung bullet that fills fewer lines than its rung moves down to the rung it fills, after
-    that rung's own wordings (c, d, ...), and does not hold its rung and wording against a second
+def build_story(story: Story, reply: ReplyStory, work: int) -> StoryPool:
+    """One story's pool from its reply, with code's ids. Code drops, and logs with its reason, a
+    second bullet for one rung and wording, an empty bullet, a group of a short story, a fourth
+    group. A rung bullet that fills another number of lines than its rung moves to the rung it fills
+    (:func:`~.pool_store.settle_ladder`), and does not hold its rung and wording against a second
     bullet for them. A group's bullets are those with its number, in reply
     order; groups in the order their numbers first come."""
-    dropped: List[dict] = []
-    ladder: List[Rung] = []
+    ladder: List[Bullet] = []
     for r in sorted(reply.ladder, key=lambda r: (r.rung, r.wording)):
         rid, text = f"{story.id}.r{r.rung}.{r.wording}", squash(r.text)
-        if not text or any(x.id == rid and lines(x.text) >= x.rung for x in ladder):
-            dropped.append(
-                {
-                    "story": story.id,
-                    "what": f"r{r.rung}.{r.wording}",
-                    "text": text,
-                    "reason": "an empty bullet" if not text else "a second bullet for this rung and wording",
-                }
-            )
+        if not text or any(x.id == rid and fills(x.text) == r.rung for x in ladder):
+            reason = "an empty bullet" if not text else "a second bullet for this rung and wording"
+            logger.info("  %s: dropped r%s.%s (%s): %s", story.id, r.rung, r.wording, reason, text)
         else:
-            ladder.append(_bullet(Rung, rid, r, rung=r.rung, wording=r.wording))
+            ladder.append(_bullet(rid, r))
     ladder, _ = settle_ladder(story.id, ladder)
     by_number: Dict[int, List[ReplyGroupBullet]] = {}
     for b in reply.groups:
@@ -329,11 +308,11 @@ def build_story(story: Story, reply: ReplyStory, work: int) -> Tuple[StoryPool, 
             else None
         )
         if reason:
-            dropped.append({"story": story.id, "what": "group", "text": text, "reason": reason})
+            logger.info("  %s: dropped a group (%s): %s", story.id, reason, text)
             continue
         gid = f"{story.id}.g{len(groups) + 1}"
-        groups.append(Group(id=gid, bullets=[_bullet(Bullet, f"{gid}.{k}", b) for k, b in enumerate(raw, 1)]))
-    return StoryPool(story=story.id, ladder=ladder, groups=groups), dropped
+        groups.append(Group(id=gid, bullets=[_bullet(f"{gid}.{k}", b) for k, b in enumerate(raw, 1)]))
+    return StoryPool(story=story.id, ladder=ladder, groups=groups)
 
 
 def build_profile(reply: ProfileReply) -> Tuple[List[Skill], List[Frame]]:
@@ -343,19 +322,6 @@ def build_profile(reply: ProfileReply) -> Tuple[List[Skill], List[Frame]]:
         for k, f in enumerate(reply.frames, 1)
     ]
     return skills, frames
-
-
-def edited_pieces(block: ExperiencePool) -> List[dict]:
-    """The pieces of a block the user edited by hand, one dict each, for ``previous``."""
-    out: List[dict] = []
-    for name in ("role_summary", "compact"):
-        line = getattr(block, name)
-        if line.edited:
-            out.append({"what": name, **line.model_dump()})
-    for s in block.stories:
-        out += [{"what": "rung", **r.model_dump()} for r in s.ladder if r.edited]
-        out += [{"what": "group bullet", **b.model_dump()} for g in s.groups for b in g.bullets if b.edited]
-    return out
 
 
 # --- the graphs -------------------------------------------------------------------------------------
@@ -370,10 +336,10 @@ class ExperienceState(TypedDict, total=False):
 
 
 class WriteState(TypedDict, total=False):
-    """The ladder calls and the profile call when due, and their answers."""
+    """The ladder calls and the profile call, and their answers."""
 
     ladders: List[dict]
-    profile_task: Optional[dict]
+    profile_task: dict
     answers: Annotated[List[Tuple[int, Any]], operator.add]
     collected: List[Any]
 
@@ -389,45 +355,21 @@ class PoolWriter:
         ladder_prompt: str,
         profile_prompt: str,
         rules: str,
-        progress: Optional[ProgressFn] = None,
     ) -> None:
         self.llm = llm
         self.experience_prompt = _with_rules(experience_prompt, rules)
         self.ladder_prompt = _with_rules(ladder_prompt, rules)
         self.profile_prompt = _with_rules(profile_prompt, rules)
-        self.progress = progress
         #: Every model call of every write, failed ones included.
         self.usage = Usage()
         self._lock = Lock()
 
-    def write(
-        self,
-        items: Items,
-        tree: Tree,
-        profile: Mapping[str, Any],
-        *,
-        today: date,
-        previous: Optional[Pool] = None,
-        force: Iterable[int] = (),
-        profile_level: bool = False,
-    ) -> Pool:
-        """The pool for ``items``: blocks of ``previous`` whose items are unchanged copied, the others
-        (and those in ``force``, by experience id) written; skill phrases and frames written when
-        there is no ``previous`` or on ``profile_level``, else copied."""
-        force = set(force)
-        old = {b.experience: b for b in previous.experiences} if previous else {}
+    def write(self, items: Items, tree: Tree, profile: Mapping[str, Any], *, today: date) -> Pool:
+        """The pool for ``items``: every experience's block, the skill phrases and the frames."""
         exps = {e["id"]: e for e in profile["experiences"]}
         style = profile.get("writing_style") or ""
         work = story_work(items)
-
-        todo: List[Tuple[int, dict]] = []
-        for n, x in enumerate(items.experiences):
-            block = old.get(x.id)
-            if block is not None and block.items_sha256 == shown_sha256(items, x.id) and x.id not in force:
-                self._report(f"e{x.id}: items unchanged, pool copied")
-            else:
-                todo.append((n, dict(exps[x.id])))
-        due = previous is None or profile_level
+        todo = [(n, dict(exps[x.id])) for n, x in enumerate(items.experiences)]
 
         lines: Dict[int, Tuple[Line, Line]] = {}
         if todo:
@@ -448,44 +390,35 @@ class PoolWriter:
                         "style": style,
                     }
                 )
-        profile_task = (
-            {"position": len(ladders), "profile": dict(profile), "items": items, "tree": tree, "today": today}
-            if due
-            else None
-        )
-        answers: List[Any] = []
-        if ladders or profile_task:
-            answers = self._write_graph().invoke({"ladders": ladders, "profile_task": profile_task})["collected"]
+        profile_task = {
+            "position": len(ladders),
+            "profile": dict(profile),
+            "items": items,
+            "tree": tree,
+            "today": today,
+        }
+        answers = self._write_graph().invoke({"ladders": ladders, "profile_task": profile_task})["collected"]
 
         written: Dict[int, Dict[str, StoryPool]] = {}
-        dropped: Dict[int, List[dict]] = {}
-        skills, frames = (previous.skills, previous.frames) if previous and not due else ([], [])
+        skills: List[Skill] = []
+        frames: List[Frame] = []
         for answer in answers:
             if answer[0] == "ladder":
-                _, e, stories, lost = answer
+                _, e, stories = answer
                 written.setdefault(e, {}).update({s.story: s for s in stories})
-                dropped.setdefault(e, []).extend(lost)
             else:
                 skills, frames = answer[1], answer[2]
 
-        blocks: List[ExperiencePool] = []
-        for x in items.experiences:
-            if x.id not in lines:
-                blocks.append(old[x.id])
-                continue
-            blocks.append(
-                ExperiencePool(
-                    experience=x.id,
-                    items_sha256=shown_sha256(items, x.id),
-                    role_summary=lines[x.id][0],
-                    compact=lines[x.id][1],
-                    stories=[written[x.id][s.id] for s in x.stories],
-                    dropped=dropped.get(x.id, []),
-                    previous=edited_pieces(old[x.id]) if x.id in old else [],
-                )
+        blocks = [
+            ExperiencePool(
+                experience=x.id,
+                role_summary=lines[x.id][0],
+                compact=lines[x.id][1],
+                stories=[written[x.id][s.id] for s in x.stories],
             )
-        level = level_sha256(items, tree) if due else previous.level_sha256
-        return Pool(level_sha256=level, experiences=blocks, skills=skills, frames=frames)
+            for x in items.experiences
+        ]
+        return Pool(experiences=blocks, skills=skills, frames=frames)
 
     # --- fan-out 1: one experience call per experience ---------------------------------------------
     def _experience_graph(self):
@@ -520,9 +453,9 @@ class PoolWriter:
             add_usage(self.usage, usage, self._lock)
         role = Line(text=squash(reply.role_summary.text), uses=reply.role_summary.uses)
         compact = Line(text=squash(reply.compact.text), uses=reply.compact.uses)
-        self._report(
+        logger.info(
             f"e{exp['id']}: role summary {len(role.text)} characters, compact line {len(compact.text)}; "
-            f"{self._cost(usage)}"
+            f"{cost(usage)}"
         )
         return {"answers": [(task["position"], (exp["id"], role, compact))]}
 
@@ -543,10 +476,7 @@ class PoolWriter:
         return graph.compile()
 
     def _each_call(self, state: WriteState) -> List[Send]:
-        sends = [Send("ladder", task) for task in state["ladders"]]
-        if state.get("profile_task"):
-            sends.append(Send("profile", state["profile_task"]))
-        return sends
+        return [Send("ladder", task) for task in state["ladders"]] + [Send("profile", state["profile_task"])]
 
     def _ladder(self, task: dict) -> dict:
         exp, items, stories = task["experience"], task["items"], task["stories"]
@@ -566,21 +496,15 @@ class PoolWriter:
             add_usage(self.usage, usage, self._lock)
         work = story_work(items)
         replies = {s.id: s for s in reply.stories}
-        built: List[StoryPool] = []
-        lost: List[dict] = [
-            {"story": s.id, "what": "story", "text": "", "reason": "not a story of this call"}
-            for s in reply.stories
-            if s.id not in asked
-        ]
-        for story in stories:
-            pool, dropped = build_story(story, replies[story.id], work[story.id])
-            built.append(pool)
-            lost += dropped
-        self._report(
+        for s in reply.stories:
+            if s.id not in asked:
+                logger.info("  %s: dropped (not a story of this call)", s.id)
+        built = [build_story(story, replies[story.id], work[story.id]) for story in stories]
+        logger.info(
             f"{what}: {sum(len(s.ladder) for s in built)} rungs, {sum(len(s.groups) for s in built)} "
-            f"groups, {len(lost)} dropped; {self._cost(usage)}"
+            f"groups; {cost(usage)}"
         )
-        return {"answers": [(task["position"], ("ladder", exp["id"], built, lost))]}
+        return {"answers": [(task["position"], ("ladder", exp["id"], built))]}
 
     def _profile(self, task: dict) -> dict:
         usage = Usage()
@@ -596,7 +520,7 @@ class PoolWriter:
         finally:
             add_usage(self.usage, usage, self._lock)
         skills, frames = build_profile(reply)
-        self._report(f"profile: {len(skills)} skill phrases, {len(frames)} summary frames; {self._cost(usage)}")
+        logger.info(f"profile: {len(skills)} skill phrases, {len(frames)} summary frames; {cost(usage)}")
         return {"answers": [(task["position"], ("profile", skills, frames))]}
 
     def _collect_answers(self, state: WriteState) -> dict:
@@ -626,17 +550,6 @@ class PoolWriter:
             ]
         raise ModelOutputError(f"{ROLE}: pool {what}: the reply was rejected:\n{problem}", stage=STAGE)
 
-    @staticmethod
-    def _cost(usage: Usage) -> str:
-        return (
-            f"{usage.calls} call(s), {usage.seconds:.0f}s, tokens {usage.input_tokens} in, "
-            f"{usage.thinking_tokens} thinking, {usage.output_tokens} out"
-        )
-
-    def _report(self, line: str) -> None:
-        logger.info("%s", line)
-        if self.progress is not None:
-            self.progress(STAGE, line)
 
 
 def _with_rules(prompt: str, rules: str) -> str:
@@ -649,7 +562,6 @@ __all__ = [
     "batches",
     "build_profile",
     "build_story",
-    "edited_pieces",
     "experience_input",
     "json_object",
     "ladder_input",
