@@ -19,7 +19,7 @@
    keywords of each requirement landed on a proven or weak node of which the CV prints none yet
    (:func:`~.terms.has_term`), most important requirement first. The model returns replacements
    ``{target, old, new}`` in the bullets, each bullet as the composition left it and shown with the
-   facts it rests on (its ``uses`` items); the summary is never edited. The prompt alone states that
+   facts it rests on (its ``covers`` items); the summary is never edited. The prompt alone states that
    a replacement must read fluently, with the case of the text around it. Code applies one only
    when the bullet keeps its printed lines and every job term it adds is an offered one. The rest
    are listed with the reason.
@@ -424,7 +424,7 @@ class Varnisher:
         by_id = {i.id: i for i in items.items}
         bullets = []
         for bid in ids:
-            facts = "; ".join(_fact(by_id[i]) for i in pieces[bid].uses if i in by_id)
+            facts = "; ".join(_fact(by_id[i]) for i in pieces[bid].covers if i in by_id)
             room = lines(texts[bid]) * BULLET_LINE
             bullets.append(
                 f"[{bid}] (at most {room} characters, now {len(texts[bid])})\n{texts[bid]}\n  FACTS: {facts}"

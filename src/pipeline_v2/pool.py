@@ -192,9 +192,7 @@ class ExperienceReply(BaseModel):
 
 class ReplyBullet(BaseModel):
     text: str
-    uses: List[str] = []
     covers: List[str] = []
-    assumes: List[str] = []
 
 
 class ReplyRung(ReplyBullet):
@@ -291,7 +289,7 @@ def parse_ladder(raw: Any, asked: Sequence[str]) -> LadderReply:
 
 
 def _bullet(cls: type, bid: str, b: ReplyBullet, **extra: Any) -> Any:
-    return cls(id=bid, text=squash(b.text), uses=b.uses, covers=b.covers, assumes=b.assumes, **extra)
+    return cls(id=bid, text=squash(b.text), covers=b.covers, **extra)
 
 
 def build_story(story: Story, reply: ReplyStory, work: int) -> Tuple[StoryPool, List[dict]]:

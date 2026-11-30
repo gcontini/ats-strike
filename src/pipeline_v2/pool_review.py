@@ -12,7 +12,7 @@ REPLACEMENT in the next round; a piece it never fixes keeps its text. Ids stay f
 rounds; at the end a ladder bullet that now fills fewer lines than its rung moves down to the rung
 it fills, by the writer's rule (:func:`~.pool_store.settle_ladder`).
 
-Only text changes: ``uses``, ``covers`` and ``assumes`` stay as written. The review is the last
+Only text changes: ``covers`` and ``uses`` stay as written. The review is the last
 automatic pass on the pool. The tool below is only a schema; its docstring is prompt text.
 """
 

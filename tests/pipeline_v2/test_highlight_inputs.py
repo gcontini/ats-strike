@@ -29,7 +29,7 @@ TOOLS = Requirement(id=3, name="Tooling", importance=70, keywords=["tools"], nod
 @pytest.fixture
 def job():
     """e0 full (Kubernetes, requirement 2), e1 compact (Terraform, requirement 1), e2 full (Java, no
-    requirement); every bullet uses an action at level 3."""
+    requirement); every bullet covers an action at level 3."""
     items, tree, pool, allocation = store()
     allocation = allocation.model_copy(update={"requirements": [*allocation.requirements, TOOLS]})
     ctx = sel.context(items, tree, pool, allocation, ["Platform Engineer"], {})
@@ -50,7 +50,7 @@ def test_the_bullets_carry_the_requirements_they_prove_and_lose_them_after(job):
     assert e2["duties"] == [d + "|3-90" for d in doc["experiences"][2]["duties"]]
     assert e1 == {"compact": doc["experiences"][1]["compact"]}
     assert cv["summary"] == doc["summary"] and cv["skills"] == doc["skills"]
-    # the evidence: per experience, each match with the text of the items the bullet uses
+    # the evidence: per experience, each match with the text of the items the bullet covers
     assert [len(m) for m in evidence] == [4, 0, 1]
     assert evidence[0][0] == {"key_point": 3, "score": 90, "evidence": "x x"}
     # a reply that bolds a term in e0's first bullet: the scores go, the marker stays

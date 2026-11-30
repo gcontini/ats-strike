@@ -87,14 +87,14 @@ def evidence(
     bullets: Sequence[Sequence[str]], found: Mapping[str, Sequence], pool: Pool, items: Items
 ) -> List[List[Dict[str, Any]]]:
     """The highlighter's EVIDENCE: per shown experience, each match of its bullets with the text of
-    the items the bullet uses."""
-    uses = {b.id: b.uses for blk in pool.experiences for b in ladder_and_group_bullets(blk)}
+    the items the bullet covers."""
+    covers = {b.id: b.covers for blk in pool.experiences for b in ladder_and_group_bullets(blk)}
     text = {i.id: i.text for i in items.items}
     out = []
     for ids in bullets:
         matches = []
         for b in ids:
-            words = " ".join(text[i] for i in uses[b] if i in text)
+            words = " ".join(text[i] for i in covers[b] if i in text)
             matches += [{"key_point": k, "score": s, "evidence": words} for k, s in found.get(b, [])]
         out.append(matches)
     return out

@@ -50,7 +50,6 @@ def store():
                     rung=r,
                     wording=w,
                     text=text(term, SIZES[r]),
-                    uses=[act, res],
                     covers=[act, res] if r > 1 else [act],
                 )
                 for r in (1, 2, 3)
@@ -140,6 +139,22 @@ def test_a_job_on_the_page_tells_half_its_years_and_its_bullets_the_rest(ctx):
     # a compact line tells no duty, though it uses e2's duty 0's action: only the presence
     draft = {"forms": {2: "compact"}, "slots": {}}
     assert sel.narrative(draft, ctx) == pytest.approx(0.5 * 5 / career)
+
+
+def test_a_story_context_item_counts_in_its_duty_the_experience_context_does_not():
+    items, tree, pool, allocation = store()
+    why = Item(id="e0.i09", experience=0, duty=0, type="context", text="x", source=["x"], story="e0.s01")
+    items = items.model_copy(update={"items": [*items.items, why]})
+    assert sel.duty_years(items)[(0, 0)][1] == {"e0.i02", "e0.i03", "e0.i09"}  # not e0.i01, the role summary's
+    ctx = sel.context(items, tree, pool, allocation, ["Platform Engineer"], {})
+    draft = {"forms": {0: "full"}, "slots": {"e0.s01": 3}}
+    career, half, duty = 120 / 12, sel.PRESENCE * 2, 2 * 0.9
+    # the top rung covers the action and the result: 2 of the duty's 3 items
+    assert sel.narrative(draft, ctx) == pytest.approx((half + 0.5 * duty * 2 / 3) / career)
+    # covering the story's context too tells the duty whole
+    r3 = tuple(dataclasses.replace(p, covers=p.covers | {"e0.i09"}) for p in ctx.ladder["e0.s01"][3])
+    told = dataclasses.replace(ctx, ladder={**ctx.ladder, "e0.s01": {**ctx.ladder["e0.s01"], 3: r3}})
+    assert sel.narrative(draft, told) == pytest.approx((half + 0.5 * duty) / career)
 
 
 def test_the_depth_counts_from_the_storys_own_top_rung(ctx):

@@ -53,7 +53,7 @@ def make_job(third: bool = False) -> tuple:
     next(r for r in pool.experiences[0].stories[0].ladder if r.id == "e0.s01.r2.b").text = WORDING_B
     if third:
         ladder = [
-            Rung(id=f"e0.s03.r{r}.a", rung=r, wording="a", text=t, uses=["e0.i02"], covers=["e0.i02"])
+            Rung(id=f"e0.s03.r{r}.a", rung=r, wording="a", text=t, covers=["e0.i02"])
             for r, t in ((1, THIRD), (2, THIRD_R2))
         ]
         pool.experiences[0].stories.append(StoryPool(story="e0.s03", ladder=ladder))

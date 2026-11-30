@@ -4,11 +4,11 @@ Per story a ladder of bullets at 1, 2 and 3 printed lines in two wordings each, 
 story up to three groups; per experience a role summary and a compact line; for the profile, skill
 phrases and summary frames (S3). Code picks from it per job later; here nothing is chosen.
 
-The file holds the texts and what each one rests on, by item id: ``uses`` (every item it takes a
-fact from), ``covers`` (the action and result items whose whole statement the reader learns) and
-``assumes`` (items it leans on without stating them). What follows from them — each piece's lines,
-leaves, terms and narrative weight, and the checks — is recomputed on every load, so a hand edit
-of the tree or of a bullet is current at the next view.
+The file holds the texts and what each one rests on, by item id: a bullet's ``covers`` (the items
+whose whole statement the reader learns: action, result and its story's context), a role summary's,
+compact line's or frame's ``uses`` (every item it takes a fact from). What follows from them — each
+piece's lines, leaves, terms and narrative weight, and the checks — is recomputed on every load, so a
+hand edit of the tree or of a bullet is current at the next view.
 
 Pure: values in, values out.
 """
@@ -71,9 +71,6 @@ CHECKS = (
     "numbers",
     "led",
     "context_only",
-    "covers",
-    "assumes",
-    "anchor",
     "wordings",
     "groups",
     "uncovered",
@@ -99,9 +96,7 @@ class Line(_Strict):
 class Bullet(_Strict):
     id: str  # "e1.s03.r2.a" on a ladder, "e1.s03.g1.2" in a group
     text: str
-    uses: List[str]
-    covers: List[str]
-    assumes: List[str] = []
+    covers: List[str] = []  # the items it tells in full: its leaves and the duties it tells come from them
     edited: bool = False  # set by hand
 
 
@@ -169,10 +164,11 @@ def item_leaves(tree: Tree, items: Items) -> Dict[str, Dict[str, int]]:
     return out
 
 
-def piece_nodes(uses: Iterable[str], leaves: Mapping[str, Mapping[str, int]]) -> Dict[str, int]:
-    """The leaves of the items a piece uses, each at the highest level among them."""
+def piece_nodes(ids: Iterable[str], leaves: Mapping[str, Mapping[str, int]]) -> Dict[str, int]:
+    """The leaves of a piece's items (a bullet's ``covers``, a compact line's ``uses``), each at the
+    highest level among them."""
     out: Dict[str, int] = {}
-    for iid in uses:
+    for iid in ids:
         for leaf, lvl in leaves.get(iid, {}).items():
             out[leaf] = max(lvl, out.get(leaf, 0))
     return dict(sorted(out.items(), key=lambda p: [int(x) for x in p[0].split(".") if x.isdigit()]))
@@ -337,21 +333,16 @@ def pool_checks(pool: Pool, items: Items, tree: Tree, profile: Mapping[str, Any]
     work = story_work(items)
 
     def grounded(
-        pid: str,
-        e: int,
-        text: str,
-        uses: Sequence[str],
-        covers: Sequence[str] = (),
-        assumes: Sequence[str] = (),
-        limit: Optional[int] = None,
+        pid: str, e: int, text: str, ids: Sequence[str], facts: Sequence[str], limit: Optional[int] = None
     ) -> None:
-        """The checks every piece written from one experience's items shares."""
+        """The checks every piece written from one experience's items shares: ``ids`` are the items it
+        lists, ``facts`` the items it may take a fact from."""
         if limit is not None and len(text) > limit:
             add("length", pid, f"{len(text)} characters, over {limit}")
-        foreign = sorted({i for i in [*uses, *covers, *assumes] if i not in by_id or by_id[i].experience != e})
+        foreign = sorted({i for i in ids if i not in by_id or by_id[i].experience != e})
         if foreign:
             add("foreign_items", pid, "not an item of this experience: " + ", ".join(foreign))
-        used = [by_id[i] for i in uses if i in by_id and by_id[i].experience == e]
+        used = [by_id[i] for i in facts if i in by_id and by_id[i].experience == e]
         source = _values(" ".join([headers.get(e, ""), *map(_source, used)]))
         strange = [w for w, v in numbers(text) if v not in source]
         if strange:
@@ -359,29 +350,10 @@ def pool_checks(pool: Pool, items: Items, tree: Tree, profile: Mapping[str, Any]
         led = LED.search(text)
         if led and not any(i.agency == "led" for i in used):
             add("led", pid, f'"{led.group()}" with no item of agency led')
-        wrong = sorted(set(covers) - set(uses))
-        if wrong:
-            add("covers", pid, "covers what it does not use: " + ", ".join(wrong))
-        context = sorted(i for i in covers if i in by_id and by_id[i].type == "context")
-        if context:
-            add("covers", pid, "covers a context item: " + ", ".join(context))
-        both = sorted(set(assumes) & set(uses))
-        if both:
-            add("assumes", pid, "assumes what it uses: " + ", ".join(both))
 
-    def told(pid: str, uses: Sequence[str]) -> None:
-        if not any(i in by_id and is_work(by_id[i]) for i in uses):
-            add("context_only", pid, "uses no action or result item")
-
-    def may_assume(pid: str, assumes: Sequence[str], allowed: set, whose: str) -> None:
-        extra = sorted(set(assumes) - allowed)
-        if extra:
-            add("assumes", pid, f"assumes what {whose} does not state: " + ", ".join(extra))
-
-    def names_anchor(pid: str, story: str, uses: Sequence[str], assumes: Sequence[str]) -> None:
-        anchor = stories[story].anchor if story in stories else []
-        if anchor and not set(anchor) & set([*uses, *assumes]):
-            add("anchor", pid, "uses or assumes no anchor item (" + ", ".join(anchor) + ")")
+    def told(pid: str, covers: Sequence[str]) -> None:
+        if not any(i in by_id and is_work(by_id[i]) for i in covers):
+            add("context_only", pid, "covers no action or result item")
 
     covered: set = set()
     for block in pool.experiences:
@@ -393,29 +365,28 @@ def pool_checks(pool: Pool, items: Items, tree: Tree, profile: Mapping[str, Any]
             add("stale", f"e{e}", f"its items or stories changed since it was written: run with --experiences {e}")
 
         role = block.role_summary
-        grounded(f"e{e}.role", e, role.text, role.uses, limit=ROLE_SUMMARY_MAX)
+        grounded(f"e{e}.role", e, role.text, role.uses, role.uses, ROLE_SUMMARY_MAX)
         missing = [i for i in x.context if i not in role.uses]
         if missing:
             add("role_summary", f"e{e}.role", "misses the experience context " + ", ".join(missing))
         actions = [i for i in role.uses if i in by_id and is_work(by_id[i])]
         if actions:
             add("role_summary", f"e{e}.role", "uses an action or result: " + ", ".join(actions))
-        stated = set(role.uses)
 
         compact = block.compact
-        grounded(f"e{e}.compact", e, compact.text, compact.uses, limit=COMPACT_MAX)
+        grounded(f"e{e}.compact", e, compact.text, compact.uses, compact.uses, COMPACT_MAX)
         if not any(i in by_id and by_id[i].type == "action" for i in compact.uses):
             add("compact", f"e{e}.compact", "uses no action item")
         covered |= {i for i in compact.uses if i in by_id and is_work(by_id[i])}
 
+        setting = [i.id for i in items.items if i.experience == e and i.type == "context"]
         for s in block.stories:
+            facts = [*(stories[s.story].items if s.story in stories else []), *setting]
             for r in s.ladder:
-                grounded(r.id, e, r.text, r.uses, r.covers, r.assumes, RUNG_MAX[r.rung])
+                grounded(r.id, e, r.text, r.covers, facts, RUNG_MAX[r.rung])
                 if len(r.text) <= RUNG_MAX[r.rung] and lines(r.text) != r.rung:
                     add("lines", r.id, f"{len(r.text)} characters fill {lines(r.text)} line(s), not {r.rung}")
-                told(r.id, r.uses)
-                may_assume(r.id, r.assumes, stated, "the role summary")
-                names_anchor(r.id, s.story, r.uses, r.assumes)
+                told(r.id, r.covers)
                 covered |= set(r.covers)
             if not any(r.rung == 1 for r in s.ladder):
                 add("rung1", s.story, "no rung 1")
@@ -437,14 +408,9 @@ def pool_checks(pool: Pool, items: Items, tree: Tree, profile: Mapping[str, Any]
                     add("groups", g.id, f"{size} bullets, not {GROUP_BULLETS[0]} or {GROUP_BULLETS[1]}")
                 if not GROUP_LINES[0] <= total <= most:
                     add("groups", g.id, f"{total} lines, outside {GROUP_LINES[0]} to {most}")
-                earlier: set = set()
-                for k, b in enumerate(g.bullets):
-                    grounded(b.id, e, b.text, b.uses, b.covers, b.assumes, GROUP_BULLET_MAX)
-                    told(b.id, b.uses)
-                    may_assume(b.id, b.assumes, stated | earlier, "the role summary or an earlier bullet")
-                    if k == 0:
-                        names_anchor(b.id, s.story, b.uses, b.assumes)
-                    earlier |= set(b.uses)
+                for b in g.bullets:
+                    grounded(b.id, e, b.text, b.covers, facts, GROUP_BULLET_MAX)
+                    told(b.id, b.covers)
                     covered |= set(b.covers)
 
     written = {b.experience for b in pool.experiences}
@@ -609,8 +575,7 @@ def pool_markdown(pool: Pool, items: Items, tree: Tree, profile: Mapping[str, An
         size += ", edited" if b.edited else ""
         out = [
             f"- **{b.id}** ({size}) {b.text}",
-            f"  - uses {_ids(b.uses)} · covers {_ids(b.covers)} · assumes {_ids(b.assumes)} · "
-            f"leaves: {leaf_text(b.uses)}",
+            f"  - covers {_ids(b.covers)} · leaves: {leaf_text(b.covers)}",
         ]
         return out + check_lines(b.id)
 

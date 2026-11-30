@@ -4,14 +4,15 @@ rung or group, the skills, the summary frame, the headline, and the scores.
 No model call. The S0 probe's selector, ported to the pool (S3) and the allocation (S5):
 
 - **ATS** = ``LITERAL_WEIGHT`` x the literal score (the requirements' ``keywords`` in the CV's
-  text) + the rest x the tree score (each node's points earned by the evidence printed for it).
+  text) + the rest x the tree score (each node's points earned by the evidence printed for it: the
+  leaves of the items a bullet covers, or a compact line uses).
 - **Narrative** (the human score): a job on the page tells ``PRESENCE`` of its years in either
   form (its role summary or its compact line); its duties tell the rest. A job's years, from its
   months, are shared by its duties by points (weight 1, 2, 3 counts 1, 3, 9 points; a duty with no
-  action or result item is left out); a duty tells its share times the share of its action and
-  result items its bullets print (a bullet's ``covers``; a compact line tells no duty), each item
-  at the depth of the deepest bullet telling it (:data:`DEPTH`: a story's top rung or a group tells
-  it whole, a rung below less). The score is the years told over the career's years. In both,
+  action or result item is left out); a duty tells its share times the share of its items (action,
+  result and story context) its bullets print (a bullet's ``covers``; a compact line tells no duty),
+  each item at the depth of the deepest bullet telling it (:data:`DEPTH`: a story's top rung or a
+  group tells it whole, a rung below less). The score is the years told over the career's years. In both,
   each month of a job counts ``0.5 ** (its age / HALF_LIFE_YEARS)``, its age taken from the CV's
   date (:func:`recency`): a job long ago weighs less however long it lasted.
 - **Objective** = ``ATS_WEIGHT`` x ATS + the rest x narrative. The mix is code, not a setting.
@@ -89,7 +90,7 @@ class Piece:
 
     id: str
     text: str
-    covers: FrozenSet[str]  # the action and result items it tells; a compact line's uses
+    covers: FrozenSet[str]  # the items it tells in full; a compact line's uses
     nodes: Mapping[str, int]  # leaf id -> level
     lines: int
 
@@ -103,7 +104,7 @@ class Context:
     status: Mapping[str, str]
     experiences: Tuple[int, ...]  # profile order, most recent first
     years: Mapping[int, float]  # weighted by recency
-    duties: Mapping[Tuple[int, int], Tuple[float, FrozenSet[str]]]  # (exp, duty) -> years (weighted), A/R items
+    duties: Mapping[Tuple[int, int], Tuple[float, FrozenSet[str]]]  # (exp, duty) -> years (weighted), its items
     ladder: Mapping[str, Mapping[int, Tuple[Piece, ...]]]  # story -> rung -> wordings, a first
     groups: Mapping[str, Mapping[str, Tuple[Piece, ...]]]  # story -> "g1" -> bullets in order
     story_exp: Mapping[str, int]
@@ -118,24 +119,24 @@ class Context:
 
 
 def _piece(b: Union[Bullet, Line], pid: str, covers: Sequence[str], leaves: Mapping[str, Mapping[str, int]]) -> Piece:
-    return Piece(pid, b.text, frozenset(covers), piece_nodes(b.uses, leaves), lines(b.text))
+    return Piece(pid, b.text, frozenset(covers), piece_nodes(covers, leaves), lines(b.text))
 
 
 def duty_years(items: Items) -> Dict[Tuple[int, int], Tuple[float, FrozenSet[str]]]:
-    """(experience, duty) -> the years the duty tells in full, and its action and result items.
+    """(experience, duty) -> the years the duty tells in full, and its items: action, result and
+    story context (the experience context is the role summary's).
 
     A job's years (months / 12) are shared by its duties by points (:data:`DUTY_POINTS`); a duty
     with no action or result item is left out of the share. A job with unreadable months has 0."""
     out: Dict[Tuple[int, int], Tuple[float, FrozenSet[str]]] = {}
     for x in items.experiences:
-        work = {
-            w.duty: frozenset(i.id for i in items.items if i.experience == x.id and i.duty == w.duty and is_work(i))
-            for w in x.weights
-        }
+        mine = [i for i in items.items if i.experience == x.id and i.id not in x.context]
+        work = {w.duty: {i.id for i in mine if i.duty == w.duty and is_work(i)} for w in x.weights}
+        told = {w.duty: frozenset(i.id for i in mine if i.duty == w.duty) for w in x.weights}
         weights = {w.duty: DUTY_POINTS[w.weight] for w in x.weights if work[w.duty]}
         total = sum(weights.values())
         for duty, pts in weights.items():
-            out[(x.id, duty)] = ((x.months or 0) / 12 * pts / total, work[duty])
+            out[(x.id, duty)] = ((x.months or 0) / 12 * pts / total, told[duty])
     return out
 
 

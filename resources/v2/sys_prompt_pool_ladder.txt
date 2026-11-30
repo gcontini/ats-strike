@@ -13,29 +13,28 @@ say what the story is about) and its BASE ITEMS: id, type (context, action or re
 supported), text, and when present the scope (a limit on the candidate's role) and the technologies.
 
 THE ITEMS ARE THE ONLY SOURCE
-* A bullet states only what the items listed in its `uses` state. No number, technology, outcome, client, scale or
-  quality that is not in one of them.
-* "Led", "managed", "headed", "directed" only when one of those items has agency "led". An item with agency
+* A bullet states only what its story's BASE ITEMS and the SETTING items state. No number, technology, outcome,
+  client, scale or quality that is not in one of them.
+* "Led", "managed", "headed", "directed" only when an item it tells has agency "led". An item with agency
   "supported" is told as work done with others ("worked with", "helped"), never as the candidate's own lead.
-  A scope limit holds in every bullet that uses the item.
+  A scope limit holds in every bullet that tells anything of the item.
 * Keep technologies, tools, methods and standards spelled as the items spell them.
 
 THE READER HAS READ THE HEADER AND THE ROLE SUMMARY
 * Never repeat what they say: not the company, not the job title, not the team, the client, the system or the
   mission the role summary introduces.
-* Lean on them instead: "the platform" or "the client" is clear when the role summary introduced it. List each item
-  of the role summary a bullet leans on in its `assumes`.
+* Lean on them instead: "the platform" or "the client" is clear when the role summary introduced it.
 * Anything else a bullet refers to, it names. "The solution", "the new stack", "the project" name nothing unless the
   role summary or the bullet itself says which one.
 * The role summary is all a bullet may lean on. A name the reader has not met (a product, a programme, a module) is
-  explained in the bullet, with its item in `uses`, or left out: "the Atlas module" means nothing until the bullet
+  explained in the bullet or left out: "the Atlas module" means nothing until the bullet
   says what Atlas does.
 
 EVERY BULLET SAYS WHAT ITS STORY IS ABOUT
 * Each ladder bullet, and the first bullet of each group, names the story's ANCHOR: its system, programme or main
   action, in a few words. Of a two-item anchor it names the one that says what the story is about; it need not
   restate both.
-* So it uses, or assumes from the role summary, at least one ANCHOR item.
+* So it names at least one ANCHOR item, or leans on one the role summary states.
 
 CONTEXT IS MERGED, NEVER ALONE
 * A bullet is about something the candidate did or achieved: it draws on at least one action or result item. A
@@ -69,7 +68,7 @@ together, in this order, that tell the whole story.
   many groups as give a genuinely different view; one is fine. A group is never one aspect of the story: each mixes
   context, action and result.
 * Its first bullet names the ANCHOR. Here, and only here, a later bullet may lean on an earlier one of the same
-  group ("During the port, ..."): list in its `assumes` the items of the earlier bullet it leans on.
+  group ("During the port, ...").
 * Each bullet at most 285 characters and still tells an action or a result; the group 4 to 7 printed lines in all
   (a line holds 95 characters), up to 9 for a story marked MERGED.
 * One wording: the groups are the alternatives.
@@ -77,21 +76,18 @@ together, in this order, that tell the whole story.
 * A story not marked LONG has no groups: its "groups" is [].
 
 FOR EVERY BULLET
-* uses: the ids of all the items it takes any fact from, SETTING items included.
-* covers: among them, the action and result items whose whole statement a reader learns from this bullet. Never a
-  context item.
-* assumes: the ids of the items it leans on without stating them: items the role summary states and, in a group,
-  items an earlier bullet of the group uses; nothing else. Never an id that is in its `uses`.
+* covers: the ids of the items whose whole statement a reader learns from this bullet: action, result and the
+  story's context items. Never an item the role summary states.
 
 OUTPUT
 One JSON object and nothing else, compact, without indentation:
 {"stories": [{"id": "e1.s03",
-  "ladder": [{"rung": 1, "wording": "a", "text": "...", "uses": ["e1.i20"], "covers": ["e1.i20"], "assumes": ["e1.i01"]},
-             {"rung": 1, "wording": "b", "text": "...", "uses": ["e1.i19", "e1.i20"], "covers": ["e1.i20"], "assumes": []}],
-  "groups": [{"group": 1, "text": "...", "uses": ["e1.i19", "e1.i20"], "covers": ["e1.i20"], "assumes": ["e1.i01"]},
-             {"group": 1, "text": "...", "uses": ["e1.i21"], "covers": ["e1.i21"], "assumes": ["e1.i20"]},
-             {"group": 2, "text": "...", "uses": ["e1.i20", "e1.i21"], "covers": ["e1.i20", "e1.i21"], "assumes": ["e1.i01"]},
-             {"group": 2, "text": "...", "uses": ["e1.i19"], "covers": [], "assumes": ["e1.i20"]}]}]}
+  "ladder": [{"rung": 1, "wording": "a", "text": "...", "covers": ["e1.i20"]},
+             {"rung": 1, "wording": "b", "text": "...", "covers": ["e1.i19", "e1.i20"]}],
+  "groups": [{"group": 1, "text": "...", "covers": ["e1.i19", "e1.i20"]},
+             {"group": 1, "text": "...", "covers": ["e1.i21"]},
+             {"group": 2, "text": "...", "covers": ["e1.i20", "e1.i21"]},
+             {"group": 2, "text": "...", "covers": ["e1.i19", "e1.i22"]}]}]}
 
 WRITING RULES
 The rules below hold for every bullet.

@@ -318,10 +318,9 @@ and in the summary's keyword slot. That is why the naming matters.
   prompts state it, and the code checks accept 500.
 
 Each bullet and group carries:
-- the items it uses and those it fully covers;
-- the items it leans on without stating them (see
-  [section 4.5](#45-context-and-references));
-- its nodes and how fully it proves each;
+- the items it tells in full (`covers`): action, result and its story's context
+  (since 2026-11-30 the only item list a bullet has);
+- its nodes and how fully it proves each, from the items it covers;
 - its line count and the terms it contains;
 - its narrative weight: the highest among the duties of the items it covers.
 
@@ -547,8 +546,9 @@ selection under a budget is the standard method [1].
 the CV tells. Each job counts its years, and its duties share them by points: a
 weight of 1, 2 or 3 counts 1, 3 or 9 points, and a duty's years are the job's
 years times its points over the job's points, so a job's duties add up to its
-years. A duty counts its years times the share of its action and result items
-that are printed; a compact line counts for the items it uses. Skipping a long
+years. A duty counts its years times the share of its items (action, result and
+story context) the printed bullets cover; a compact line counts for the items it
+uses. Skipping a long
 experience therefore costs in proportion to its length, and, within a job,
 leaving out main work costs nine times as much as leaving out a one-off.
 

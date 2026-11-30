@@ -65,58 +65,39 @@ def sized(first: str, n: int) -> str:
 
 
 # --- a clean hand-made pool ----------------------------------------------------------------------------
-def rung(sid: str, r: int, w: str, uses, covers, assumes=(), first=None) -> Rung:
+def rung(sid: str, r: int, w: str, covers, first=None) -> Rung:
     size = {1: 80, 2: 150, 3: 250}[r]
     return Rung(
         id=f"{sid}.r{r}.{w}",
         rung=r,
         wording=w,
         text=sized(first or ("Moved" if w == "a" else "I moved"), size),
-        uses=list(uses),
         covers=list(covers),
-        assumes=list(assumes),
     )
 
 
-def ladder(sid: str, uses, covers, assumes=()) -> list:
-    return [rung(sid, r, w, uses, covers, assumes) for r in (1, 2, 3) for w in ("a", "b")]
+def ladder(sid: str, covers) -> list:
+    return [rung(sid, r, w, covers) for r in (1, 2, 3) for w in ("a", "b")]
 
 
 def clean_pool(items: Items, tree) -> Pool:
     s01 = StoryPool(
         story="e0.s01",
-        ladder=ladder(
-            "e0.s01",
-            ["e0.i03", "e0.i04", "e0.i05", "e0.i06", "e0.i07", "e0.i08"],
-            ["e0.i04", "e0.i05", "e0.i06", "e0.i07", "e0.i08"],
-            ["e0.i01"],
-        ),
+        ladder=ladder("e0.s01", ["e0.i03", "e0.i04", "e0.i05", "e0.i06", "e0.i07", "e0.i08"]),
         groups=[
             Group(
                 id="e0.s01.g1",
                 bullets=[
-                    Bullet(
-                        id="e0.s01.g1.1",
-                        text=sized("Moved", 250),
-                        uses=["e0.i03", "e0.i04", "e0.i05"],
-                        covers=["e0.i04", "e0.i05"],
-                        assumes=["e0.i01"],
-                    ),
-                    Bullet(
-                        id="e0.s01.g1.2",
-                        text=sized("Then", 150),
-                        uses=["e0.i06", "e0.i07", "e0.i08"],
-                        covers=["e0.i06", "e0.i07", "e0.i08"],
-                        assumes=["e0.i04"],
-                    ),
+                    Bullet(id="e0.s01.g1.1", text=sized("Moved", 250), covers=["e0.i03", "e0.i04", "e0.i05"]),
+                    Bullet(id="e0.s01.g1.2", text=sized("Then", 150), covers=["e0.i06", "e0.i07", "e0.i08"]),
                 ],
             )
         ],
     )
-    s02 = StoryPool(story="e0.s02", ladder=ladder("e0.s02", ["e0.i09", "e0.i10"], ["e0.i09", "e0.i10"]))
+    s02 = StoryPool(story="e0.s02", ladder=ladder("e0.s02", ["e0.i09", "e0.i10"]))
     s03 = StoryPool(
         story="e0.s03",
-        ladder=[rung("e0.s03", 1, "a", ["e0.i11"], ["e0.i11"]), rung("e0.s03", 1, "b", ["e0.i11"], ["e0.i11"])],
+        ladder=[rung("e0.s03", 1, "a", ["e0.i11"]), rung("e0.s03", 1, "b", ["e0.i11"])],
     )
     e0 = ExperiencePool(
         experience=0,
@@ -132,7 +113,7 @@ def clean_pool(items: Items, tree) -> Pool:
         items_sha256=shown_sha256(items, 1),
         role_summary=Line(text="An online shop selling garden tools.", uses=["e1.i01"]),
         compact=Line(text="Built the checkout pages of an online shop in Java.", uses=["e1.i02"]),
-        stories=[StoryPool(story="e1.s01", ladder=ladder("e1.s01", ["e1.i02", "e1.i03"], ["e1.i02", "e1.i03"]))],
+        stories=[StoryPool(story="e1.s01", ladder=ladder("e1.s01", ["e1.i02", "e1.i03"]))],
     )
     names = [("Kubernetes", "1.1.1"), ("Docker", "1.1.2"), ("Terraform", "1.2.1"), ("K8s operations", "1.1.1")]
     skills = [Skill(id=f"k{k:02d}", text=names[k % 4][0], nodes=[names[k % 4][1]]) for k in range(1, 26)]
@@ -236,7 +217,7 @@ def test_length_lines_and_a_missing_rung_1(long_items, long_tree, long_profile):
 def test_items_numbers_and_led(long_items, long_tree, long_profile):
     pool = clean_pool(long_items, long_tree)
     r = pool.experiences[0].stories[1].ladder
-    r[0].uses.append("e1.i02")  # another experience's item
+    r[0].covers.append("e1.i02")  # another experience's item
     r[1].text = "Found two outages in 3 weeks before the customers did."  # 3 is nowhere; two is in e0.i10
     r[2].text = sized("Headed the monitoring", 150)  # no item of agency led
     pool.experiences[0].stories[0].ladder[0].text = sized("Led the move", 80)  # e0.i04 is led: passes
@@ -247,46 +228,21 @@ def test_items_numbers_and_led(long_items, long_tree, long_profile):
     assert details(found, "led") == ['e0.s02.r2.a: "Headed" with no item of agency led']
 
 
-def test_context_only_covers_and_assumes(long_items, long_tree, long_profile):
+def test_a_bullet_covering_only_context_is_flagged(long_items, long_tree, long_profile):
     pool = clean_pool(long_items, long_tree)
-    s01 = pool.experiences[0].stories[0]
-    s01.ladder[0].uses, s01.ladder[0].covers = ["e0.i03", "e0.i04"], ["e0.i04", "e0.i05", "e0.i03"]
-    s01.ladder[1].uses, s01.ladder[1].covers = ["e0.i03"], []
-    s01.ladder[2].assumes = ["e0.i01", "e0.i03"]  # e0.i03 is used, and the role summary lacks it
-    second = s01.groups[0].bullets[1]
-    second.assumes = ["e0.i04", "e0.i09"]  # e0.i04 from the first bullet; e0.i09 from nowhere
+    pool.experiences[0].stories[0].ladder[1].covers = ["e0.i03"]  # the story's context alone
     found = pool_checks(pool, long_items, long_tree, long_profile, TODAY)
-    assert details(found, "context_only") == ["e0.s01.r1.b: uses no action or result item"]
-    assert details(found, "covers") == [
-        "e0.s01.r1.a: covers what it does not use: e0.i05",
-        "e0.s01.r1.a: covers a context item: e0.i03",
-    ]
-    assert details(found, "assumes") == [
-        "e0.s01.r2.a: assumes what it uses: e0.i03",
-        "e0.s01.r2.a: assumes what the role summary does not state: e0.i03",
-        "e0.s01.g1.2: assumes what the role summary or an earlier bullet does not state: e0.i09",
-    ]
+    assert details(found, "context_only") == ["e0.s01.r1.b: covers no action or result item"]
 
 
-def test_anchor_wordings_and_groups(long_items, long_tree, long_profile):
+def test_wordings_and_groups(long_items, long_tree, long_profile):
     pool = clean_pool(long_items, long_tree)
     s01 = pool.experiences[0].stories[0]
-    s01.ladder[0].uses = ["e0.i05"]  # neither uses nor assumes the anchor e0.i04
-    s01.ladder[0].covers = ["e0.i05"]
     s01.ladder[3].text = sized("Moved", 150)  # r2.b opens like r2.a
-    s01.groups[0].bullets[0].uses = ["e0.i05", "e0.i06"]  # the group's first bullet: no anchor
-    s01.groups[0].bullets[0].covers = ["e0.i05", "e0.i06"]
     s01.groups.append(
-        Group(
-            id="e0.s01.g2",
-            bullets=[Bullet(id="e0.s01.g2.1", text=sized("Wrote", 120), uses=["e0.i04"], covers=["e0.i04"])],
-        )
+        Group(id="e0.s01.g2", bullets=[Bullet(id="e0.s01.g2.1", text=sized("Wrote", 120), covers=["e0.i04"])])
     )
     found = pool_checks(pool, long_items, long_tree, long_profile, TODAY)
-    assert details(found, "anchor") == [
-        "e0.s01.r1.a: uses or assumes no anchor item (e0.i04)",
-        "e0.s01.g1.1: uses or assumes no anchor item (e0.i04)",
-    ]
     assert details(found, "wordings") == ['e0.s01.r2: a and b both open with "moved"']
     assert details(found, "groups") == ["e0.s01.g2: 1 bullets, not 2 or 3", "e0.s01.g2: 2 lines, outside 4 to 7"]
 
@@ -294,7 +250,7 @@ def test_anchor_wordings_and_groups(long_items, long_tree, long_profile):
 def test_a_merged_story_may_have_a_group_of_9_lines(long_items, long_tree, long_profile):
     pool = clean_pool(long_items, long_tree)
     group = pool.experiences[0].stories[0].groups[0]
-    group.bullets.append(Bullet(id="e0.s01.g1.3", text=sized("Also", 250), uses=["e0.i08"], covers=["e0.i08"]))
+    group.bullets.append(Bullet(id="e0.s01.g1.3", text=sized("Also", 250), covers=["e0.i08"]))
     assert details(pool_checks(pool, long_items, long_tree, long_profile, TODAY), "groups") == [
         "e0.s01.g1: 8 lines, outside 4 to 7"
     ]
@@ -445,7 +401,7 @@ def test_the_view_puts_to_check_first_in_the_gates_order(long_items, long_tree, 
     assert "Group **e0.s01.g1**, 5 lines, printed together:" in longest
     assert '  - numbers: "11" (a count of years, the career has 11); "2015" (dates of e1)' in page
     assert "- **k01** Docker — 1.1.2 Docker" in page
-    assert "  - uses e0.i09, e0.i10 · covers e0.i09, e0.i10 · assumes - · leaves: Docker 1" in page
+    assert "  - covers e0.i09, e0.i10 · leaves: Docker 1" in page
     assert "1 code-check failure(s)." in page
 
 
@@ -496,7 +452,7 @@ def ladder_reply(body: dict, groups_for_all: bool = False, skip: str = "") -> st
     for sid, long, ids in story_blocks(body):
         if sid == skip:
             continue
-        b = {"uses": ids, "covers": ids[-1:], "assumes": []}
+        b = {"covers": ids[-1:]}
         stories.append(
             {
                 "id": sid,
@@ -768,7 +724,7 @@ def test_a_second_bullet_for_a_rung_is_kept_when_the_first_moves_down(long_items
 def test_the_wordings_check_compares_every_pair_of_a_rung(long_items, long_tree, long_profile):
     pool = clean_pool(long_items, long_tree)
     ladder = pool.experiences[0].stories[1].ladder
-    ladder.append(rung("e0.s02", 2, "c", ["e0.i09", "e0.i10"], ["e0.i09", "e0.i10"], first="I"))
+    ladder.append(rung("e0.s02", 2, "c", ["e0.i09", "e0.i10"], first="I"))
     assert details(pool_checks(pool, long_items, long_tree, long_profile, TODAY), "wordings") == [
         'e0.s02.r2: b and c both open with "i"'
     ]
@@ -981,7 +937,7 @@ def test_a_bullet_a_replacement_shortens_moves_down_to_the_rung_it_fills(long_it
         "e0.s02.r3.a",
         "e0.s02.r3.b",
     ]
-    assert (ladder[2].text, ladder[2].rung, ladder[2].uses) == ("Moved the platform work.", 1, two_lines.uses)
+    assert (ladder[2].text, ladder[2].rung, ladder[2].covers) == ("Moved the platform work.", 1, two_lines.covers)
     assert moves == [("e0.s02.r2.a", "e0.s02.r1.c")]
     assert "- e0.s02.r2.a → **e0.s02.r1.c**" in review_markdown(calls, moves)
 
