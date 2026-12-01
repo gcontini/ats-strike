@@ -125,8 +125,8 @@ table of `resources/models.toml`. Six roles call it; a role that sets
 | `detect` | JD detection: a one-word YES/NO on text that passed the free checks | `deepseek-v4.1-flash`, thinking **off**, 1000 max output tokens, temperature 0 |
 | `analysis` | JD analysis; searches the web for the company evaluation | `qwen3.8-flash`, thinking on, max effort |
 | `letter` | Cover letters; searches the web for the employer | `qwen3.8-flash`, thinking on, max effort |
-| `cv` | Writing the CV | `qwen3.8-max-0902`, thinking on, 7500-token budget, strict JSON schema |
-| `review` | Reviewing each CV against the master profile; answers in plain text, one violation per line, or `OK` | `deepseek-v4-pro-0813`, thinking on, 9000-token budget, temperature 0 |
+| `cv` | Writing the CV | `qwen3.8-max-0902`, thinking on, 8000-token budget, strict JSON schema |
+| `review` | Reviewing each CV against the master profile; answers in plain text, one violation per line, or `OK` | `gpt-6.1-sol` on the Responses API (provider 3), high reasoning effort |
 | `highlight` | The `**bold**` keyword pass over validated CV JSON | `qwen3.8-flash`, thinking **off** |
 
 Every call goes through `resumix_server.models`: one LangChain chat model per

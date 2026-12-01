@@ -65,6 +65,7 @@
       "dates": "January 2024 -- April 2026",
       "context": "International Winter Games -- Organizing Committee",
       "role_summary": "In the Organizing Committee I was part of the Infrastructure team (5 people). We provided the hardware for the Games (PCs, printers, phones, servers) and the services built on it (Office, MDM, mail, printing), and we oversaw the cloud infrastructure on GCP and Alibaba Cloud for the applications delivered in IaaS mode.",
+      "compact_role_summary": "Responsible for the printing solution of the Games, I also acted as Product Owner for two other projects, followed up vendors and met stakeholders to reach the delivery.",
       "duties": [
         "Solution Architect and Product Owner for two Games projects delivered in IaaS mode: 'File Transfer', a web application to move files in and out of a protected network, and 'File Sharing', a high performance SMB file repository built for a specific need of the Venue Design team.",
         "Owned the printing solution for the Games, as both Product Owner and Solution Architect: collected the requirements, got approvals from the Cybersecurity team, designed the solution and kept the documentation up to date. Followed up with the hardware vendor until the solution was installed.",
@@ -85,6 +86,7 @@
       "dates": "June 2021 -- October 2023",
       "context": "Continental Multi-Sport Games 2022 -- Results Distribution System",
       "role_summary": "My team supported the delivery of the 'Games Results' system, a mission critical software for the Games: it keeps the scores and generates the official web site. The software was developed in Europe; my team adapted it to the client's environment and to the requests of the system integrator.",
+      "compact_role_summary": "Support for the Europe-developed 'Games Results' system: adapted its architecture to the system integrator's needs, operated Kubernetes and defined backup and DR procedures.",
       "duties": [
         "Technical bridge between the European development team and the Chinese system integrator (Huawei). Mapped the system integrator's requirements onto the software architecture provided by the European team and adapted it to the client's needs.",
         "Presented and discussed the system architecture with the client, in Chinese, in a difficult environment, while gathering non-functional requirements (high availability, performance, scalability).",
@@ -105,6 +107,7 @@
       "dates": "March 2016 -- May 2021",
       "context": "Tax & Customs programme",
       "role_summary": "IT consultant on a 'Tax & Customs' programme: ML services, cloud IAM, microservice modernization of a Java monolith, and production troubleshooting abroad.",
+      "compact_role_summary": "Led a small team implementing a Kubernetes microservices stack with CQRS, Jenkins X and Grafana.",
       "duties": [
         "Turned a Machine Learning model from a Python notebook into a full microservice, improving the model's performance on the way. The service detected anomalies in customs declarations (imported goods) from X-Ray scans of cargo containers (VGG16 - Model Fine Tuning - Python - Image Processing - Softmax).",
         "On a separate project, designed the IAM solution for least access privilege in a large system on Alibaba Cloud: separated the privileges for production and testing environments across several user groups (developers, database specialists) and isolated the production environment (Alibaba Cloud, IAM, Terraform).",
@@ -122,6 +125,7 @@
       "dates": "October 2011 -- June 2015",
       "context": "",
       "role_summary": "Software engineer and network administrator for a small technical consultancy serving large institutional companies (e.g. a national energy utility) with numerical simulation and HPC: C++ and Python simulation software plus Linux network administration.",
+      "compact_role_summary": "Responsible for a C++ project the company open-sourced (active GitHub community) and built software for numerical simulation (C++, Python).",
       "duties": [
         "Developed C++ and Python software for numerical simulations and finite element analysis.",
         "Mixed OS (Linux/Windows) network administration: implemented LDAP authentication and shared disk access for the consultancy.",
@@ -136,6 +140,7 @@
       "dates": "November 2004 -- September 2011",
       "context": "Digital signature",
       "role_summary": "Signa Systems S.p.A. specializes in digital signature, document preservation and services for banks and Public Administration. I was software developer and architect of a core component: the digital signature library.",
+      "compact_role_summary": "Working with banks and Public Administration, I designed and evolved a Java digital signature library (browser applet, JNI smart-card reading) for document preservation.",
       "duties": [
         "Designed, developed and maintained the Java digital signature library, a foundation component of the company's document management and preservation solution. It integrated with the browser through an applet and read smart cards through JNI.",
         "Contributed to a software (named PayDesk) that let Public Administration send digitally signed payment orders to banks.",

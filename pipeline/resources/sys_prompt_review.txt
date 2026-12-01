@@ -51,6 +51,7 @@ Analyze GENERATED CV and REPORT violations in the following categories (all the 
 * Batch a repeated defect into ONE violation: If the SAME defect appears in more than two places -- the same stray prefix or leftover marker opening many strings, the same non-ASCII character throughout, the same banned word reused --  Report it exactly once, as a single violation:
   - Location - name the affected fields collectively ("ALL skills and Work Experience duties", "every field").
 * Omissions are OK (are the standard): The GENERATED CV is the result of tailoring CANDIDATE_PROFILE (an unsorted bucket of experiences) to a specific job description (not provided). Missing roles, duties, or skills are expected and MUST NOT be flagged. Also DO NOT flag or mention missing work experiences. 
+* Short experiences are OK: a work experience with 0 duties is valid, and its role_summary is copied from CANDIDATE_PROFILE->experiences->compact_role_summary. Do not flag it.
 
 ## OUTPUT FORMAT
 Reply in plain text: one violation per line, and nothing else.

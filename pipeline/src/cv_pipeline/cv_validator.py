@@ -40,7 +40,7 @@ logger = logging.getLogger(f"{LOGGER_ROOT}.cv")
 MAX_VIOLATIONS = 10
 
 #: Text lines past the limit from which trimming duties is not enough and
-#: whole work experiences have to go.
+#: whole work experiences have to shrink to 0 duties or go.
 SERIOUS_OVERFLOW_LINES = 15
 
 
@@ -65,8 +65,8 @@ def length_advice(pages: int, limit: int, overflow_lines: int, earlier: int) -> 
             f"pages, {overflow_lines} lines past the mandatory {limit}-page limit. "
             + escalation
             + "A heavy reduction of the content is needed: condense the summary "
-            "and remove one or more work experiences completely. Aim for 3 work "
-            "experiences and 15 duties in TOTAL over the whole CV."
+            "and reduce one or more work experiences to 0 duties, or remove "
+            "them completely. Aim for 15 duties in TOTAL over the whole CV."
         )
     duties = max(1, (overflow_lines + 1) // 2) + earlier
     return (

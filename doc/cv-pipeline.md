@@ -130,7 +130,7 @@ entry, in these words:
 |---|---|
 | ≤ 2 lines | Condense the summary, remove 1 duty, cut more than `lines × 90` characters |
 | < 15 lines | Condense the summary, remove `(lines+1)/2` duties, cut more than `lines × 90` characters |
-| ≥ 15 lines | Serious overflow: remove one work experience completely; aim for 3 experiences and 15 duties in total |
+| ≥ 15 lines | Serious overflow: reduce one or more work experiences to 0 duties or remove them; aim for 15 duties in total |
 
 That wording is part of the prompt. Editing it changes what the model
 produces.
@@ -147,7 +147,7 @@ instructions (`json_mode`).
 | `job_title` | string | Target title, taken from the posting |
 | `summary` | string | The professional summary at the top |
 | `skills` | 6–8 strings | Prioritised for this posting, grounded in the profile |
-| `experiences` | 3–5 objects | `title`, `company`, `location`, `dates`, optional `project_name`, `role_summary` (one line before the duties, counts as one duty), `duties` (at least 1) |
+| `experiences` | 3–5 objects | `title`, `company`, `location`, `dates`, optional `project_name`, `role_summary` (one line before the duties, counts as one duty), `duties` (may be empty: then only the `role_summary` is shown) |
 | `certifications` | 0–5 objects | `date`, `name` — most relevant first |
 
 Extra fields are allowed on the way in *and* on the way out: they survive

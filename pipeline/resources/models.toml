@@ -109,19 +109,19 @@ model             = "qwen3.8-max-0902"
 structured_output = "json_schema"
 max_output_tokens = 24500
 thinking          = "on"
-extra_body        = { thinking_budget = 9000 }
+extra_body        = { thinking_budget = 8000 }
 
 # The judge: reads the CV against the master profile and answers in plain
-# text, one violation per line — "OK" when there is nothing to fix. A large
-# model, so the reviewer is never weaker than the writer.
-# temperature = 0 is load-bearing: a reviewer that samples draws a different
-# set of violations every round, and the loop never settles.
+# text, one violation per line — "OK" when there is nothing to fix. OpenAI on
+# the Responses API (MODEL_API_KEY3 / MODEL_BASE_URL3): it takes no
+# temperature, so the reviewer samples, and the prompt's "from attempt 2 the
+# CV should pass" mindset is what makes the loop settle.
 [models.review]
-model             = "deepseek-v4-pro-0813"
-temperature       = 0.0
-max_output_tokens = 24000
-thinking          = "on"
-extra_body        = { thinking_budget = 9000 }
+model                  = "gpt-6.1-sol"
+use_alternate_provider = 3
+api                    = "responses"
+reasoning_effort       = "high"
+max_output_tokens      = 24000
 
 # Mid-size, no thinking: the highlighter only inserts Markdown markers into
 # already-validated JSON. Letting a hybrid-reasoning model think about that

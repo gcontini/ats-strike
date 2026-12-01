@@ -102,6 +102,17 @@ def test_empty_certifications_drop_the_whole_section(renderer, sample_document):
     assert "Professional Certifications" not in tex
 
 
+def test_an_experience_without_duties_has_no_bullet_list(renderer, sample_document):
+    """A short experience shows its role_summary only: an empty itemize is a LaTeX error."""
+    full = renderer.render_tex(_context(sample_document))
+    short = {**sample_document, "experiences": [
+        {**sample_document["experiences"][0], "duties": []}, *sample_document["experiences"][1:]
+    ]}
+    tex = renderer.render_tex(_context(short))
+    assert tex.count(r"\begin{itemize}") == full.count(r"\begin{itemize}") - 1
+    assert sample_document["experiences"][0]["role_summary"].rstrip(".") in tex
+
+
 # --- assets -----------------------------------------------------------------
 def test_assets_land_next_to_the_tex(tmp_path):
     renderer = tex_renderer(r"\documentclass{article}\begin{document}x\end{document}",

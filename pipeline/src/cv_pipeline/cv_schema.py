@@ -51,7 +51,6 @@ class WorkExperienceItem(BaseModel):
         description="Overview of the role (scope, mission, team or context), "
         "tailored from the matching CANDIDATE_PROFILE experience's role_summary. ")
     duties: List[str] = Field(
-        min_length=1,
         max_length=15,
         description="Tailored achievements/responsibilities/duties matching the master profile."
     )

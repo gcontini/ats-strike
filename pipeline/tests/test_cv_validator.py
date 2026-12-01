@@ -168,7 +168,8 @@ def test_the_length_advice_asks_for_whole_duties_in_proportion(lines, duties):
 
 
 def test_a_serious_overflow_asks_for_whole_experiences():
-    assert "remove one or more work experiences" in length_advice(4, 2, 30, 0)
+    advice = length_advice(4, 2, 30, 0)
+    assert "0 duties" in advice and "remove them completely" in advice
 
 
 def test_each_round_still_too_long_asks_for_one_more_duty(
