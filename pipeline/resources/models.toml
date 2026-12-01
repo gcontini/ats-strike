@@ -123,11 +123,11 @@ api                    = "responses"
 reasoning_effort       = "high"
 max_output_tokens      = 24000
 
-# Mid-size, no thinking: the highlighter only inserts Markdown markers into
-# already-validated JSON. Letting a hybrid-reasoning model think about that
-# burns the whole output budget on reasoning tokens and returns truncated JSON.
+# The highlighter only inserts Markdown markers into already-validated JSON.
+# OpenAI on the Responses API (MODEL_API_KEY3 / MODEL_BASE_URL3), medium effort:
+# no temperature, no thinking switch.
 [models.highlight]
-model             = "qwen3.8-flash"
-structured_output = "json_mode"
-temperature       = 0.1
-thinking          = "off"
+model                  = "gpt-6.1-terra"
+use_alternate_provider = 3
+api                    = "responses"
+reasoning_effort       = "medium"

@@ -127,7 +127,7 @@ table of `resources/models.toml`. Six roles call it; a role that sets
 | `letter` | Cover letters; searches the web for the employer | `qwen3.8-flash`, thinking on, max effort |
 | `cv` | Writing the CV | `qwen3.8-max-0902`, thinking on, 8000-token budget, strict JSON schema |
 | `review` | Reviewing each CV against the master profile; answers in plain text, one violation per line, or `OK` | `gpt-6.1-sol` on the Responses API (provider 3), high reasoning effort |
-| `highlight` | The `**bold**` keyword pass over validated CV JSON | `qwen3.8-flash`, thinking **off** |
+| `highlight` | The `**bold**` keyword pass over validated CV JSON | `gpt-6.1-terra` on the Responses API (provider 3), medium reasoning effort |
 
 Every call goes through `resumix_server.models`: one LangChain chat model per
 role, built once at startup by the role's `model_provider` (`standard`, on

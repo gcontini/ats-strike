@@ -156,7 +156,8 @@ the rows below are its JD-analysis runs. Settings named in the old keys:
 
 | Provider | Model | Settings | Status | Date | Notes |
 |---|---|---|---|---|---|
-| DashScope | `qwen3.8-flash` (shipped) | `thinking = off`, `temperature = 0.1`, `json_object` | **unconfirmed** | 2026-10-08 | Current `models.toml`. |
+| OpenAI (`use_alternate_provider = 3`) | `gpt-6.1-terra` (shipped) | `api = responses`, `reasoning_effort = medium`, no temperature, `thinking` unset, `json_mode` | **unconfirmed** | 2026-12-01 | Needs `MODEL_API_KEY3` / `MODEL_BASE_URL3`, like `review`. Same settings as the main repo's `v1_highlight` (not yet run on this line). |
+| DashScope | `qwen3.8-flash` | `thinking = off`, `temperature = 0.1`, `json_object` | **unconfirmed** | 2026-10-08 | Previous `models.toml`. |
 
 ## Recording a result
 
