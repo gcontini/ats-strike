@@ -65,7 +65,7 @@ use_alternate_provider = 3
 api                    = "responses"
 reasoning_effort       = "high"
 
-# The headline and the summary's sentence: qwen3.8-max on the Model Studio workspace of provider 4, at temperature 0.9.
+# The headline and the summary's sentence: qwen4-max on the Model Studio workspace of provider 4, at temperature 0.9.
 [models.v2_headline]
 model                  = "qwen4-max"
 use_alternate_provider = 4
