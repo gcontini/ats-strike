@@ -52,10 +52,7 @@ def make_job(third: bool = False) -> tuple:
     pool = pool.model_copy(update={"frames": [Frame(id="f1", family="Platform", text=FRAME, uses=["e1.i02"])]})
     next(r for r in pool.experiences[0].stories[0].ladder if r.id == "e0.s01.r2.b").text = WORDING_B
     if third:
-        ladder = [
-            Bullet(id=f"e0.s03.r{r}.a", text=t, covers=["e0.i02"])
-            for r, t in ((1, THIRD), (2, THIRD_R2))
-        ]
+        ladder = [Bullet(id=f"e0.s03.r{r}.a", text=t, covers=["e0.i02"]) for r, t in ((1, THIRD), (2, THIRD_R2))]
         pool.experiences[0].stories.append(StoryPool(story="e0.s03", ladder=ladder))
     # a profile title unlike the job's: the plan has no headline, the headline call writes it
     ctx = sel.context(items, tree, pool, allocation, ["Site Reliability Engineer"], {})

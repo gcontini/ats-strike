@@ -22,6 +22,7 @@ from .select import Context, Plan, draft_of, fit, plan_of
 if TYPE_CHECKING:
     from .varnish import Varnish
 
+
 @dataclass
 class Rendered:
     """The last render, the plan and document it came from, and the fit steps that led to it."""

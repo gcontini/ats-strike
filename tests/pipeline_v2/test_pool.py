@@ -519,9 +519,7 @@ def test_a_replacement_is_applied_to_the_piece_and_nothing_else(long_items, long
     assert pool.experiences[0].stories == before.experiences[0].stories
     assert pool.experiences[1] == before.experiences[1]
     assert asked == 1
-    first = next(
-        c for c in llm["review"].calls if "Example Bank" in user_text(c) and "ATTEMPT: 1\n" in user_text(c)
-    )
+    first = next(c for c in llm["review"].calls if "Example Bank" in user_text(c) and "ATTEMPT: 1\n" in user_text(c))
     shown = user_text(first)
     assert '"duty_ids": [\n    "e0.compact",\n    "e0.s01.r1.a"' in shown
     assert dumps(long_profile["experiences"][0]) in shown and "Example Shop" not in shown  # its own experience

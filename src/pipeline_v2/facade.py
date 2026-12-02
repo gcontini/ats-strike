@@ -341,7 +341,10 @@ class Pipeline:
 
     def _render(self, pack: Files, job: Files, work_dir: Path, sink: Sink, action: str) -> str:
         renderer = CVRenderer(
-            template_source=self.template, assets={**self.assets, **images(pack)}, work_dir=work_dir, latex_timeout=self.latex_timeout
+            template_source=self.template,
+            assets={**self.assets, **images(pack)},
+            work_dir=work_dir,
+            latex_timeout=self.latex_timeout,
         )
         if action == "render_document":
             result = renderer.render_document(json_file(job, DOCUMENT_FILE, required=True))

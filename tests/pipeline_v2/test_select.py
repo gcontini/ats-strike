@@ -40,12 +40,25 @@ def store():
             sid = f"e{e}.s0{s}"
             items += [
                 Item(
-                    id=act, experience=e, duty=s - 1, type="action", text="x", source=["x"],
-                    agency="did", story=sid, leaves={leaf: 3},
+                    id=act,
+                    experience=e,
+                    duty=s - 1,
+                    type="action",
+                    text="x",
+                    source=["x"],
+                    agency="did",
+                    story=sid,
+                    leaves={leaf: 3},
                 ),
                 Item(
-                    id=res, experience=e, duty=s - 1, type="result", text="x", source=["x"],
-                    story=sid, leaves={leaf: 2},
+                    id=res,
+                    experience=e,
+                    duty=s - 1,
+                    type="result",
+                    text="x",
+                    source=["x"],
+                    story=sid,
+                    leaves={leaf: 2},
                 ),
             ]
             stories.append(Story(id=sid, experience=e, title="t", items=[act, res], anchor=[act]))
@@ -63,9 +76,7 @@ def store():
         if e == 0:
             weights.append(DutyWeight(duty=2, weight=2, why="no item"))
         exps.append(
-            ExperienceItems(
-                id=e, months=months, coverage=1.0, context=[f"e{e}.i01"], weights=weights, stories=stories
-            )
+            ExperienceItems(id=e, months=months, coverage=1.0, context=[f"e{e}.i01"], weights=weights, stories=stories)
         )
         blocks.append(
             ExperiencePool(

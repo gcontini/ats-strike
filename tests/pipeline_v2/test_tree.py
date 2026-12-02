@@ -67,9 +67,7 @@ def hand_items() -> Items:
         it("e1.i02", "action", "Presented the plan to management."),
         it("e1.i03", "action", "Answered the phone."),
     ]
-    experiences = [
-        ExperienceItems(id=e, months=12, weights=[], context=[], stories=[], coverage=1.0) for e in (0, 1)
-    ]
+    experiences = [ExperienceItems(id=e, months=12, weights=[], context=[], stories=[], coverage=1.0) for e in (0, 1)]
     return with_leaves(Items(experiences=experiences, items=items), HAND_LINKS)
 
 

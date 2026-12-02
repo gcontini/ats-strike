@@ -51,6 +51,7 @@ MODEL_ROLES = (
     "highlight",
 )
 
+
 def _json(data: Any) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False)
 

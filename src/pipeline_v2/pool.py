@@ -454,8 +454,7 @@ class PoolWriter:
         role = Line(text=squash(reply.role_summary.text), uses=reply.role_summary.uses)
         compact = Line(text=squash(reply.compact.text), uses=reply.compact.uses)
         logger.info(
-            f"e{exp['id']}: role summary {len(role.text)} characters, compact line {len(compact.text)}; "
-            f"{cost(usage)}"
+            f"e{exp['id']}: role summary {len(role.text)} characters, compact line {len(compact.text)}; {cost(usage)}"
         )
         return {"answers": [(task["position"], (exp["id"], role, compact))]}
 
@@ -549,7 +548,6 @@ class PoolWriter:
                 },
             ]
         raise ModelOutputError(f"{ROLE}: pool {what}: the reply was rejected:\n{problem}", stage=STAGE)
-
 
 
 def _with_rules(prompt: str, rules: str) -> str:

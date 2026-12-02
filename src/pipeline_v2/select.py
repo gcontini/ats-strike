@@ -263,9 +263,7 @@ def budget() -> float:
 
 def cv_text(draft: Draft, ctx: Context) -> str:
     return "\n".join(
-        [p.text for p in pieces(draft, ctx)]
-        + list(draft.get("skills") or [])
-        + [draft.get("headline") or ""]
+        [p.text for p in pieces(draft, ctx)] + list(draft.get("skills") or []) + [draft.get("headline") or ""]
     )
 
 

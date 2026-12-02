@@ -252,7 +252,6 @@ class PoolReviewer:
         return {"answers": [(task["position"], (reviewed, calls))]}
 
 
-
 __all__ = [
     "MAX_ROUNDS",
     "PoolReviewer",

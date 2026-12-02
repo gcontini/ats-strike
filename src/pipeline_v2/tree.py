@@ -359,7 +359,6 @@ class TreeBuilder:
         raise ModelOutputError(f"{ROLE}: tree {what}: the reply was rejected:\n{problem}", stage=STAGE)
 
 
-
 def _parse_attach(raw: Any) -> Dict[str, Any]:
     try:
         return AttachReply.model_validate(raw).attach
