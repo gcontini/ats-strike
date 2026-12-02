@@ -105,7 +105,7 @@ extra_body        = { enable_search = true }
 # the JSON: max_output_tokens counts the thinking too, so it is the budget
 # plus the room the CV needs.
 [models.cv]
-model             = "qwen3.8-max-0902"
+model             = "qwen4-max"
 structured_output = "json_schema"
 max_output_tokens = 24500
 thinking          = "on"
