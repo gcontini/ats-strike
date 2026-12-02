@@ -148,7 +148,7 @@ reasoning_effort       = "medium"
 # The body, summary included. OpenAI on the Responses API (MODEL_API_KEY3 /
 # MODEL_BASE_URL3). It runs beside the duties, below.
 [models.v1_cv]
-model                  = "gpt-6.1-sol"
+model                  = "gpt-6.2-sol"
 use_alternate_provider = 3
 api                    = "responses"
 reasoning_effort       = "high"
