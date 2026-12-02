@@ -15,7 +15,7 @@ MARKET REQUIREMENTS: requirement names taken from the sampled job descriptions.
 
 THE TREE
 * Three levels.
-  - Level 1, DISCIPLINE: 6 to 10 broad areas of work ("Cloud infrastructure", "Software engineering",
+  - Level 1, DISCIPLINE: 6 to 13 broad areas of work ("Cloud infrastructure", "Software engineering",
     "Project management").
   - Level 2, COMPETENCE: what a job description asks as a capability ("Container orchestration",
     "Vendor management", "Disaster recovery"). 3 to 8 per discipline.
@@ -63,6 +63,13 @@ THE TREE
   - Spoken languages, and domains (public sector, international events, banking), are disciplines of their
     own when the items, the fixed sections or the market show them. Each language or domain is a leaf,
     under a competence: "Languages" > "Spoken languages" > "English".
+* SOFT SKILLS: one discipline "Soft skills". The MARKET TERMS hold no soft skills, so give it the ones
+  job descriptions ask most, as leaves under a few competences: "Interpersonal skills" > "Communication",
+  "Collaboration"; "Personal effectiveness" > "Problem solving", "Analytical skills", "Autonomy",
+  "Proactivity", "Ownership", "Result orientation", "Flexibility", "Continuous learning";
+  "Organizational skills" > "Prioritization". Names in English. Leadership and mentoring stay where they
+  are, under team leadership. proven=true only where an ITEM shows the behaviour in its own words
+  ("resolved critical problems independently" shows autonomy and problem solving).
 * id: "1", "2" for disciplines; "1.1" for competences; "1.1.1" for leaves. Every discipline has at least
   one competence and every competence at least one leaf: what job descriptions ask lives on leaves.
 

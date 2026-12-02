@@ -54,6 +54,8 @@ The same story at three lengths. Each rung is written for its length: it is not 
   least context that makes it understandable.
 * rung 2: two printed lines, 130 to 190 characters. The action with its context, or with its result.
 * rung 3: three printed lines, 225 to 285 characters. Context, action and result: the story in full.
+* Fill the rung: try to write close to its upper limit (rung 1 from 80, rung 2 from 165, rung 3 from 255 characters). 
+  A bullet that passes the rung below by a few words wastes a printed line.  Fill it with what the items give: more context, the result, the technologies.
 * A story with too little to say for a rung stops at the rung below: never pad, never repeat, never add. Rung 1 is
   always written.
 * Each rung in TWO wordings, "a" and "b": the same facts, with a different first word and a different sentence

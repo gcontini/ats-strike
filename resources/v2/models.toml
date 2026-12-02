@@ -47,13 +47,15 @@ model_provider         = "deepseek"
 use_alternate_provider = 2
 reasoning_effort       = "medium"
 
-# Places a job description's requirements on the tree, one call per JD (S5). The S0 probe's and
-# S2's settings for the same call (out/s2/allocate_models.toml): DeepSeek's own API, xhigh.
+# Places a job description's requirements on the tree, one call per JD (S5): qwen3.8-flash on the Model
+# Studio workspace of provider 4, thinking on, reasoning medium, temperature 0. The release's terraform.tfvars
+# sets the same two keys as ATS_V2_ALLOCATE_* overrides until the next image.
 [models.v2_allocate]
-model                  = "deepseek-flash"
-model_provider         = "deepseek"
-use_alternate_provider = 2
-reasoning_effort       = "xhigh"
+model                  = "qwen3.8-flash"
+use_alternate_provider = 4
+thinking               = "on"
+reasoning_effort       = "medium"
+temperature            = 0
 
 # The composition and the terms in: OpenAI on the Responses API, as v1's cv role (the user's choice of 2026-11-22,
 # over qwen3.8-max, which spent its whole thinking budget on the composition and made few edits).

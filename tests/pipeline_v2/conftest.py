@@ -20,7 +20,7 @@ from v2_helpers import cut  # noqa: E402
 
 from pipeline_v2 import ROLES, ItemCompiler, Items, resources_dir  # noqa: E402
 from pipeline_v2.store import DutyWeight, ExperienceItems, Item, Story  # noqa: E402
-from pipeline_v2.tree_store import ExperienceLinks, Node, Tree  # noqa: E402
+from pipeline_v2.tree_store import Node, Tree, with_leaves  # noqa: E402
 
 
 @pytest.fixture
@@ -59,6 +59,19 @@ def _item(iid: str, duty: int, type_: str, text: str, story=None, agency=None, t
         tags=["t"],
         story=story,
     )
+
+
+#: The links the Skill tree puts on the items of :func:`long_story_items` (item id -> {leaf id: level}).
+LONG_LINKS = {
+    "e0.i01": {"2.1.1": 2},
+    "e0.i04": {"1.1.1": 3},
+    "e0.i05": {"1.1.1": 2, "1.1.2": 1},
+    "e0.i06": {"1.2.1": 2},
+    "e0.i08": {"1.2.1": 1},
+    "e0.i09": {"1.1.2": 1},
+    "e1.i02": {"1.1.1": 1},
+    "e1.i03": {"2.1.1": 1},
+}
 
 
 def long_story_items() -> Items:
@@ -107,10 +120,10 @@ def long_story_items() -> Items:
         weights=[DutyWeight(duty=d, weight=w, why="x") for d, w in enumerate((2, 1))],
         stories=[Story(id="e1.s01", experience=1, title="Checkout", items=["e1.i02", "e1.i03"], anchor=["e1.i02"])],
     )
-    return Items(experiences=[e0, e1], items=items)
+    return with_leaves(Items(experiences=[e0, e1], items=items), LONG_LINKS)
 
 
-def long_story_tree(items: Items) -> Tree:
+def long_story_tree() -> Tree:
     """Kubernetes, Docker and Terraform proven; Agile weak (a context item and one level-1 action);
     English proven by ``outside``."""
     nodes = [
@@ -126,23 +139,7 @@ def long_story_tree(items: Items) -> Tree:
         Node(id="2.2", name="Languages"),
         Node(id="2.2.1", name="English", outside="languages"),
     ]
-    links = {
-        0: {
-            "e0.i01": {"2.1.1": 2},
-            "e0.i04": {"1.1.1": 3},
-            "e0.i05": {"1.1.1": 2, "1.1.2": 1},
-            "e0.i06": {"1.2.1": 2},
-            "e0.i08": {"1.2.1": 1},
-            "e0.i09": {"1.1.2": 1},
-        },
-        1: {"e1.i02": {"1.1.1": 1}, "e1.i03": {"2.1.1": 1}},
-    }
-    return Tree(
-        nodes=nodes,
-        experiences=[
-            ExperienceLinks(experience=e, links=links[e]) for e in (0, 1)
-        ],
-    )
+    return Tree(nodes=nodes)
 
 
 LONG_PROFILE = {
@@ -164,8 +161,8 @@ def long_items() -> Items:
 
 
 @pytest.fixture
-def long_tree(long_items) -> Tree:
-    return long_story_tree(long_items)
+def long_tree() -> Tree:
+    return long_story_tree()
 
 
 @pytest.fixture

@@ -21,7 +21,7 @@ mission: what a reader needs in order to understand every bullet that follows.
   drop it.
 * It tells no action and no result: they are the bullets' job.
 * It does not repeat the header: the title, the company and the dates are printed just above it.
-* At most 180 characters, in one or two sentences. Count the characters, spaces included.
+* Two printed lines: around 180 characters, in one or two sentences. Count the characters, spaces included.
 * uses: the ids of every item it takes a fact from: every item of EXPERIENCE CONTEXT, and context items only.
 
 COMPACT LINE

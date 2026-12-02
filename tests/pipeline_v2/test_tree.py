@@ -19,13 +19,13 @@ from pipeline_v2 import tree_store
 from pipeline_v2.store import ExperienceItems, Item
 from pipeline_v2.tree import attach_input, build_links, parse_shape
 from pipeline_v2.tree_store import (
-    ExperienceLinks,
     Market,
     MarketTerm,
     Node,
     Tree,
     propose_outside,
     tree_dump,
+    with_leaves,
 )
 
 from pipeline_helpers import FakeLLM, user_text
@@ -46,6 +46,17 @@ def it(iid: str, type_: str, text: str, tech=()) -> Item:
     )
 
 
+#: The hand store's links: item id -> {leaf id: level}.
+HAND_LINKS = {
+    "e0.i01": {"2.1.1": 1, "1.3.1": 1},
+    "e0.i02": {"1.3.2": 2},
+    "e0.i03": {"1.1.1": 3},
+    "e0.i04": {"1.1.1": 1, "2.2.1": 2},
+    "e1.i01": {"1.2.1": 2},
+    "e1.i02": {"2.2.1": 1},
+}
+
+
 def hand_items() -> Items:
     items = [
         it("e0.i01", "context", "The team used Agile methodologies on a mixed Linux and Windows network."),
@@ -59,7 +70,7 @@ def hand_items() -> Items:
     experiences = [
         ExperienceItems(id=e, months=12, weights=[], context=[], stories=[], coverage=1.0) for e in (0, 1)
     ]
-    return Items(experiences=experiences, items=items)
+    return with_leaves(Items(experiences=experiences, items=items), HAND_LINKS)
 
 
 def n(id_: str, name: str, **fields) -> Node:
@@ -99,23 +110,8 @@ MARKET = Market(
 )
 
 
-def hand_tree(items: Items = None) -> Tree:
-    items = items or hand_items()
-    links = {
-        0: {
-            "e0.i01": {"2.1.1": 1, "1.3.1": 1},
-            "e0.i02": {"1.3.2": 2},
-            "e0.i03": {"1.1.1": 3},
-            "e0.i04": {"1.1.1": 1, "2.2.1": 2},
-        },
-        1: {"e1.i01": {"1.2.1": 2}, "e1.i02": {"2.2.1": 1}},
-    }
-    return Tree(
-        nodes=[x.model_copy() for x in NODES],
-        experiences=[
-            ExperienceLinks(experience=e, links=links[e]) for e in (0, 1)
-        ],
-    )
+def hand_tree() -> Tree:
+    return Tree(nodes=[x.model_copy() for x in NODES])
 
 
 # --- leaf_status --------------------------------------------------------------------------
@@ -132,10 +128,10 @@ def test_one_weak_link_is_weak_and_nothing_is_a_ghost():
 
 
 def test_context_links_alone_are_weak_even_above_level_1():
-    tree = hand_tree()
-    tree.experiences[0].links["e0.i01"]["1.3.1"] = 3  # a hand edit: counted as 1
-    tree.experiences[0].links["e0.i01"]["1.1.2"] = 3
-    status = leaf_status(tree, hand_items())
+    items = hand_items()
+    items.items[0].leaves["1.3.1"] = 3  # a hand edit: counted as 1
+    items.items[0].leaves["1.1.2"] = 3
+    status = leaf_status(hand_tree(), items)
     assert status["2.1.1"] == "weak" and status["1.3.1"] == "weak" and status["1.1.2"] == "weak"
 
 
@@ -233,7 +229,7 @@ def test_build_links_drops_what_it_cannot_use_and_clamps_context():
         hand_items(),
         0,
     )
-    assert block.links == {"e0.i01": {"2.1.1": 1}, "e0.i02": {"1.3.2": 2}}
+    assert block == {"e0.i01": {"2.1.1": 1}, "e0.i02": {"1.3.2": 2}}
 
 
 # --- the graph ----------------------------------------------------------------------------------------
@@ -283,7 +279,7 @@ def builder(llm) -> TreeBuilder:
     )
 
 
-def build(llm, items, **kwargs) -> Tree:
+def build(llm, items, **kwargs) -> tuple:
     return builder(llm).build(items, GRAPH_MARKET, **kwargs)
 
 
@@ -297,7 +293,7 @@ def copy(items: Items) -> Items:
 
 def test_first_build_one_shape_call_then_one_attach_call_per_experience(example_items, profile, candidate_data):
     llm = fake()
-    tree = build(
+    tree, linked = build(
         llm,
         example_items,
         skills=profile["skills"],
@@ -313,6 +309,7 @@ def test_first_build_one_shape_call_then_one_attach_call_per_experience(example_
     assert all(i.text in shape_text for i in example_items.items)
     outside = {x.id: x.outside for x in tree.nodes if x.outside}
     assert outside == {"1.1.1": "skills list", "1.2.1": "skills list", "2.2.2": "languages"}
+    assert all(i.leaves == ({"2.1.1": 1} if i.type == "context" else {"1.1.1": 3}) for i in linked.items)
 
 
 def test_each_attach_call_sees_the_whole_tree_and_only_its_own_items(example_items):
@@ -337,12 +334,10 @@ def test_answers_land_on_their_own_experience_whatever_order_the_calls_finish(ex
             time.sleep(0.05 * (5 - e))
         return answer(body)
 
-    tree = build(fake(slow_first), example_items)
-    assert [b.experience for b in tree.experiences] == [0, 1, 2, 3, 4]
-    for block in tree.experiences:
-        assert all(iid.startswith(f"e{block.experience}.") for iid in block.links)
-        context = [i.id for i in example_items.items if i.experience == block.experience and i.type == "context"]
-        assert all(block.links[iid] == {"2.1.1": 1} for iid in context)  # asked at 2, clamped
+    _, linked = build(fake(slow_first), example_items)
+    assert [i.id for i in linked.items] == [i.id for i in example_items.items]
+    for item in linked.items:  # each item has its own answer, whatever order the calls finish in
+        assert item.leaves == ({"2.1.1": 1} if item.type == "context" else {"1.1.1": 3})  # context: clamped
 
 
 def test_a_failed_call_fails_the_build_with_stage_skill_tree(example_items):
@@ -362,7 +357,7 @@ def test_a_shape_reply_with_an_id_twice_is_corrected_once(example_items):
     twice = json.dumps({"nodes": SHAPE["nodes"] + [SHAPE["nodes"][2]]})
     llm = fake(twice, answer)
     b = builder(llm)
-    tree = b.build(example_items, GRAPH_MARKET)
+    tree, _ = b.build(example_items, GRAPH_MARKET)
     shapes = [c for c in llm["compile"].calls if is_shape(c)]
     assert len(shapes) == 2 and len(tree.nodes) == len(NODES)
     assert "Your previous reply was rejected:\n- 1.1.1: two nodes have this id" in "\n".join(
@@ -387,9 +382,8 @@ def test_a_bad_link_is_dropped_with_its_reason(example_items):
         first = item_lines(body)[0].split()[0]
         return json.dumps({"attach": {first: {"1.1": 3, "1.1.1": 3}, "e9.i99": {"1.1.1": 3}}})
 
-    tree = build(fake(bad), example_items)
-    block = tree.experiences[0]
-    assert list(block.links.values()) == [{"1.1.1": 1}]  # the first item is context: clamped
+    _, linked = build(fake(bad), example_items)
+    assert linked.items[0].leaves == {"1.1.1": 1}  # the first item is context: clamped
 
 
 def correction(llm) -> str:
@@ -401,7 +395,7 @@ def test_compound_names_and_asked_terms_no_node_carries_go_back_once(example_ite
     """The second reply is taken even though it still has them: only structural faults fail it."""
     compound = {"nodes": [dict(x, name="Delivery and methods") if x["id"] == "2.1" else x for x in SHAPE["nodes"]]}
     llm = fake(json.dumps(compound), answer)
-    tree = builder(llm).build(example_items, MARKET)  # MARKET asks DevOps, which SHAPE lacks
+    tree, _ = builder(llm).build(example_items, MARKET)  # MARKET asks DevOps, which SHAPE lacks
     assert len([c for c in llm["compile"].calls if is_shape(c)]) == 2
     text = correction(llm)
     assert "Compound names" in text and "- 2.1 Delivery and methods" in text

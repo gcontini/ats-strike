@@ -16,7 +16,7 @@ from pipeline_v2.allocate import Allocation, Requirement
 from pipeline_v2.pool_store import Bullet, ExperiencePool, Frame, Line, Pool, Skill, StoryPool
 from pipeline_v2.store import DutyWeight, ExperienceItems, Item, Items, Story
 from pipeline_v2.terms import count_term
-from pipeline_v2.tree_store import ExperienceLinks, Node, Tree
+from pipeline_v2.tree_store import Node, Tree
 
 #: experience -> (months, its leaf, the term its texts name)
 EXPERIENCES = {0: (24, "1.1.1", "Kubernetes"), 1: (36, "1.1.2", "Terraform"), 2: (60, "1.1.3", "Java")}
@@ -31,18 +31,23 @@ def store():
     """e0 is the most recent, e2 the earliest. Each has one context item and two stories of an
     action and a result; story 1 is duty 0 (weight 3), story 2 duty 1 (weight 1). e0 also has a
     duty 2 with no item."""
-    items, exps, links, blocks = [], [], [], []
+    items, exps, blocks = [], [], []
     for e, (months, leaf, term) in EXPERIENCES.items():
         items.append(Item(id=f"e{e}.i01", experience=e, duty=-1, type="context", text="x", source=["x"]))
-        stories, stories_pool, linked = [], [], {}
+        stories, stories_pool = [], []
         for s in (1, 2):
             act, res = f"e{e}.i{2 * s:02d}", f"e{e}.i{2 * s + 1:02d}"
             sid = f"e{e}.s0{s}"
             items += [
-                Item(id=act, experience=e, duty=s - 1, type="action", text="x", source=["x"], agency="did", story=sid),
-                Item(id=res, experience=e, duty=s - 1, type="result", text="x", source=["x"], story=sid),
+                Item(
+                    id=act, experience=e, duty=s - 1, type="action", text="x", source=["x"],
+                    agency="did", story=sid, leaves={leaf: 3},
+                ),
+                Item(
+                    id=res, experience=e, duty=s - 1, type="result", text="x", source=["x"],
+                    story=sid, leaves={leaf: 2},
+                ),
             ]
-            linked.update({act: {leaf: 3}, res: {leaf: 2}})
             stories.append(Story(id=sid, experience=e, title="t", items=[act, res], anchor=[act]))
             ladder = [
                 Bullet(
@@ -62,7 +67,6 @@ def store():
                 id=e, months=months, coverage=1.0, context=[f"e{e}.i01"], weights=weights, stories=stories
             )
         )
-        links.append(ExperienceLinks(experience=e, links=linked))
         blocks.append(
             ExperiencePool(
                 experience=e,
@@ -90,7 +94,7 @@ def store():
     )
     return (
         Items(experiences=exps, items=items),
-        Tree(nodes=nodes, experiences=links),
+        Tree(nodes=nodes),
         pool,
         allocation,
     )

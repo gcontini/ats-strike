@@ -22,6 +22,8 @@ RULES
 * An item with agency "supported" proves a leadership or management leaf at level 1 at most.
 * A context item links at level 1 at most, and only to what it says itself ("the team used Agile
   methodologies" links to Agile at level 1).
+* A soft-skill leaf (communication, autonomy, problem solving...) takes an item only where the item's own
+  words show that behaviour: "resolved critical problems independently" proves autonomy at 3.
 * Judge the item by what it says, not by the leaf's label: use any leaf the item really proves.
 * An item no leaf fits gets an empty object, or is left out.
 

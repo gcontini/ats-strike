@@ -165,54 +165,159 @@ is only reasonable on a private network.
 
 ## The API
 
-The full specification is in [doc/protocol.md](protocol.md). In
-short: every pipeline request is `multipart/form-data` with the same three
-parts — `pack` (the client's server folder, each file named by its relative
-path), `job` (`job_description.txt`, `analysis.json`, and what this server stored for the
-job before) and `settings` (a JSON object, forwarded untouched) — and every
-response is the same envelope:
+The server speaks [protocol 2](protocol.md). That page describes the shapes,
+the endpoints and what each endpoint does. This section covers only what is
+particular to this server.
 
-```jsonc
-{
-  "request_id": "b510f8dff047",   // also in the X-Request-Id header
-  "ok": true,
-  "data": { },                    // the payload, when ok
-  "error": null                   // set when ok is false
-}
+The server listens on `http://localhost:8080` by default (see `PORT` and
+`HOST`). FastAPI's interactive OpenAPI page is at `/docs`.
+
+### Pipelines
+
+`/v1` serves the 1.x pipeline, and `/v2` serves pipeline 2.0. Pipeline 2.0 has
+no job analysis and no letter, so under `/v2` the `jd/detect`, `jd/analysis`
+and `letter` calls are answered by v1's pipeline. That way, one server entry in
+the client works for every command. `/healthz` names each model role after its
+pipeline, for example `"v1.cv"` or `"v2.compile"`.
+
+What each pipeline reads from the pack and from `settings` is in its own page:
+[the 1.x CV pipeline](cv-pipeline.md#files-and-settings) and
+[CV pipeline 2.0](CV-PIPELINE-V2.md).
+
+### What a request may carry
+
+The server checks every request before doing any work:
+
+- Each name must be relative: no leading `/`, no `..` part, no backslash, and
+  not empty. Otherwise the answer is `400 bad_part`.
+- More than 200 files in `pack` and `job` together is a `400`, before anything
+  is read.
+- Any one file larger than `ATS_MAX_PART_BYTES` (2 MB) is a
+  `413 part_too_large`.
+- `settings` that is not a JSON object is a `400`.
+
+### Request ids and log lines
+
+When a request has no usable `X-Request-Id`, the server makes up a
+12-hex-character id. Every line the server logs carries the request id. A CV
+session's id also names its directory under `ATS_WORK_DIR`. That is why the
+server accepts an inbound id only if it matches the protocol's pattern: any
+other id could write somewhere the server was not asked to.
+
+A `log` item's text has the form `<ts ISO-8601 seconds, UTC> <LEVEL padded to
+7> [<stage>] <message>`. Token usage is a log line too. The server appends one
+like this:
+
+```text
+2026-11-13T09:46:12+00:00 INFO    [run] Σ 21 model call(s), 961.4s | input=48211, thinking=30117, output=9822
 ```
 
-A failed request returns the same body with `ok: false` and `error` set to
-one line saying what went wrong, its kind and its stage:
+It is the last log item before a CV job's `done` or `error` event. It is also
+the last item of a REST reply, when the request made at least one model call.
+
+### The calls
+
+- **`/healthz`** reports `"status": "degraded"` when `pdflatex` is missing.
+- **`jd/detect`** runs structural checks first: a length band
+  (`ATS_JD_MIN_CHARS` … `_MAX_CHARS`, 500–30000 by default) and no binary
+  payload. Only if those checks pass does it make one small model call. It
+  ignores `pack` and `settings`.
+- **`jd/analysis`** makes one small model call. It scores the posting against
+  the pack's `candidate_profile.json` and `candidate_preferences.md`. Its
+  `items` are the request's log lines, with the `Σ` line last.
+- **`cv`**, when it writes a CV, takes minutes of model calls. On v1 that is
+  six steps, followed by a render cut to the page limit. There is no
+  step-level resume: a job that holds only `steps/...` is written again.
+- **`cv/render`** makes one `pdflatex` run with the pack's template and images.
+  The rendered `.tex` is dated at render time, so rendering yesterday's
+  document dates it today.
+- **`letter`** makes one small model call. The job's `analysis.json` makes the
+  letter more targeted. On v1 it also enables web research about the
+  employer, when the endpoint supports it.
+
+```bash
+curl -F job=@job_description.txt localhost:8080/v1/jd/detect
+curl -F job=@job_description.txt \
+     -F pack=@candidate_profile.json -F pack=@candidate_preferences.md \
+     localhost:8080/v1/jd/analysis
+curl -F job=@cv.json -F pack=@resume.tex.jinja localhost:8080/v1/cv/render
+curl -F job=@cv_edited.tex\;filename=cv.tex     localhost:8080/v1/cv/render
+curl -F job=@job_description.txt -F job=@analysis.json \
+     -F pack=@candidate_profile.json -F pack=@candidate_data.json \
+     localhost:8080/v1/letter
+
+ID=$(sha256sum job_description.txt | cut -c1-64)
+curl -s -H "X-Request-Id: $ID" -F job=@job_description.txt \
+     -F pack=@candidate_profile.json -F pack=@candidate_data.json \
+     -F settings='{"pages": 2}' localhost:8080/v1/cv
+curl -sN localhost:8080/v1/cv/$ID/events      # the job, to its last event
+curl -s -X DELETE localhost:8080/v1/cv/$ID    # once everything is saved
+```
+
+### CV sessions
+
+- The first event of every session is `status: "started"`. After that, each
+  `status` is the name of the step that is starting, and `detail` is one line
+  about the step that just finished. An identical consecutive status is not
+  repeated.
+- When nothing else is sent for 15 seconds, the stream sends a `: ping` line.
+- A session nobody acknowledged is kept for `ATS_SESSION_TTL_DAYS` (1 by
+  default) after its last event. Expired sessions are deleted before a POST
+  looks for its id, so an expired session is never found.
+- `DELETE` answers `409 job_not_ready` while the job runs. The job's worker is
+  still writing in the session's directory, and a new session for the same
+  posting would use that same directory.
+- If the server restarts while a job is running, the job ends with
+  `503 unavailable`.
+
+### What a CV stores
+
+- **A CV written by v1** (`/v1/cv`) stores `step` `cv.json` (the merged
+  document, written with `indent=2` and `ensure_ascii=False`), `step` `cv.tex`
+  and `cv` `cv.pdf`. It also stores each intermediate result as `step`
+  `steps/<name>.json` as soon as it is ready.
+- **A CV written by v2** (`/v2/cv`) stores the same three files, plus the
+  job's steps as `steps/<name>.json`. Its store is built once per profile and
+  travels as `CACHE` `step` items: `items.json`, `tree.json` and `pool.json`.
+  Each is stored as soon as it is built. `pool.json` is stored again when a
+  load puts a bullet on another rung. Every pack sends these files back
+  (`cache/items.json`, and so on), and the pipeline builds only the files the
+  pack lacks, in that order; a missing `items.json` also builds the tree again, since the leaves are on the items. Nothing checks the store against the profile, so
+  after a profile change you must delete `cache/`. No other pipeline stores a
+  `CACHE` item.
+- **A rendered document** stores `step` `cv.tex` and `cv` `cv.pdf`.
+- **A compiled tex** stores only `cv` `cv.pdf`.
+
+### Errors
+
+The error line has the form `<kind> [<stage>]: <message>`. A failed compile
+adds the end of the TeX log on the following lines, because only the TeX log
+says where the document breaks.
 
 ```json
 {"request_id": "b510f8dff047", "ok": false,
  "error": "model_output [cv.profile_scoring]: profile_scoring: no usable reply in 3 attempts:\n- it is not a JSON list"}
 ```
 
-What the server wants the client to keep — a step's result, a log line, the
-PDF — comes back as *things to store*, `{location, type, name, text|base64}`:
-as a CV session's `store` events, and as a REST reply's `items`. Token usage
-is a log line: the last one of a reply or a session adds up the model calls.
-
-| Call | What it does |
+| Status | Kind |
 |---|---|
-| `GET /healthz` | No auth. The version, `"protocol": 2`, whether `pdflatex` is present, the model per role, whether a token is required |
-| `POST /v1/jd/detect` | Is the job's `job_description.txt` a posting? Structural checks, then one small model call |
-| `POST /v1/jd/analysis` | Scores the posting against the pack's profile and preferences; answers `{analysis, items}`, the analysis an opaque object |
-| `POST /v1/cv` | `202`, and the CV job starts as a session keyed by `X-Request-Id`: the job's `cv.json` is rendered, else its `cv.tex` compiled, else the CV is written — minutes of model calls in six steps, then a render cut to the page limit |
-| `GET /v1/cv/{id}/events` | The session as server-sent events — `status`, `store`, then `done` or `error` — replayable from `Last-Event-ID` |
-| `DELETE /v1/cv/{id}` | The client has stored everything: the session is deleted (`409` while running) |
-| `DELETE /v1/cv?all` | Every session not running, deleted |
-| `POST /v1/cv/render` | The job's `cv.json` rendered or `cv.tex` compiled: no model call |
-| `POST /v1/letter` | A cover letter: `{text, items}` |
+| `400` | `bad_request`, `missing_part`, `bad_part` |
+| `401` | `unauthorized` |
+| `404` | `unknown_request` |
+| `409` | `job_not_ready` |
+| `413` | `part_too_large` |
+| `422` | `latex_compile`. The end of the TeX log follows the error line |
+| `429` | `too_many_jobs`, with `Retry-After: 30` |
+| `500` | `internal_error` |
+| `502` | Any other pipeline kind (`model_output`, `provider_error`, `provider_unreachable`, …). The endpoint's response body is never echoed, because it can contain the endpoint and the key |
+| `503` | `unavailable` |
+| `504` | `latex_timeout`, `provider_timeout` |
 
-```bash
-ID=$(sha256sum job_description.txt | cut -c1-64)
-curl -s -H "X-Request-Id: $ID" -F job=@job_description.txt \
-     -F pack=@candidate_profile.json -F pack=@candidate_data.json localhost:8080/v1/cv
-curl -sN localhost:8080/v1/cv/$ID/events      # the job, to its last event
-curl -s -X DELETE localhost:8080/v1/cv/$ID    # once everything is saved
-```
+The stage in brackets (`[cv.profile_scoring]`, `[compile]`, `[render]`) says
+where in the pipeline the failure happened. For a CV job, the attempts that led
+there are in the session's log items, including every failed attempt and its
+token cost. For any other request, the server's own log (stdout) has every line
+under the request id.
 
 **Why the CV needs `candidate_data.json`, and the template.** The page limit is
 enforced by actually compiling the CV and counting its pages, removing duties

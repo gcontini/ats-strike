@@ -23,7 +23,6 @@ from string import ascii_lowercase
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from .store import DATES, MONTHS, Items, _plain, _Strict, is_work
-from .tree_store import Tree, leaf_links
 
 #: Characters a printed line holds: a bullet's, and a paragraph's (role summary, compact line).
 #: Measured on resources/v2/resume.tex.jinja by S7 (2026-11-19): 96 miscounts 1 of the pool's 165
@@ -99,15 +98,6 @@ class Pool(_Strict):
 def lines(text: str, width: int = BULLET_LINE) -> int:
     """Printed lines: ``ceil(chars / width)``; pass :data:`ROLE_LINE` for a role summary."""
     return math.ceil(len(text) / width)
-
-
-def item_leaves(tree: Tree, items: Items) -> Dict[str, Dict[str, int]]:
-    """item id -> {leaf id: level}, a context item's links already clamped to 1 (S2's ``leaf_links``)."""
-    out: Dict[str, Dict[str, int]] = {}
-    for leaf, linked in leaf_links(tree, items).items():
-        for iid, lvl in linked.items():
-            out.setdefault(iid, {})[leaf] = lvl
-    return out
 
 
 def piece_nodes(ids: Iterable[str], leaves: Mapping[str, Mapping[str, int]]) -> Dict[str, int]:
@@ -237,7 +227,6 @@ __all__ = [
     "StoryPool",
     "career_years",
     "fills",
-    "item_leaves",
     "item_weights",
     "ladder_and_group_bullets",
     "lines",

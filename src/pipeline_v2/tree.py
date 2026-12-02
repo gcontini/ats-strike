@@ -40,7 +40,6 @@ from common.observability import stage
 from .items import add_usage, cost, describe, in_order
 from .store import Items
 from .tree_store import (
-    ExperienceLinks,
     Market,
     Node,
     Tree,
@@ -49,6 +48,7 @@ from .tree_store import (
     propose_outside,
     structure_faults,
     unasked,
+    with_leaves,
 )
 
 logger = logging.getLogger("pipeline_v2.tree")
@@ -57,6 +57,9 @@ ROLE = "compile"
 STAGE = "Skill tree"
 
 T = TypeVar("T")
+
+#: An experience's links: item id -> {leaf id: level}.
+Links = Dict[str, Dict[str, int]]
 
 
 # --- what the calls see ----------------------------------------------------------------
@@ -181,7 +184,7 @@ def naming_faults(nodes: Sequence[Node], market: Market) -> str:
     return "\n".join(lines)
 
 
-def build_links(attach: Mapping[str, Any], nodes: Sequence[Node], items: Items, experience: int) -> ExperienceLinks:
+def build_links(attach: Mapping[str, Any], nodes: Sequence[Node], items: Items, experience: int) -> Links:
     """One experience's links from an attach reply: a link to an unknown item, an unknown node or a
     non-leaf, or with a bad level, is dropped and logged with its reason; a context link above 1 is clamped."""
     known = {n.id for n in nodes}
@@ -205,7 +208,7 @@ def build_links(attach: Mapping[str, Any], nodes: Sequence[Node], items: Items, 
                 logger.info("  e%s: dropped link %s -> %s at %s (%s)", experience, iid, leaf, lvl, reason)
                 continue
             links.setdefault(iid, {})[leaf] = 1 if own[iid].type == "context" else lvl
-    return ExperienceLinks(experience=experience, links={iid: links[iid] for iid in own if iid in links})
+    return {iid: links[iid] for iid in own if iid in links}
 
 
 # --- the graph ----------------------------------------------------------------------------
@@ -215,8 +218,8 @@ class AttachState(TypedDict, total=False):
     todo: List[Tuple[int, int]]  # (position, experience id)
     nodes: List[Node]
     items: Items
-    answers: Annotated[List[Tuple[int, ExperienceLinks]], operator.add]
-    attached: List[ExperienceLinks]
+    answers: Annotated[List[Tuple[int, Links]], operator.add]
+    attached: List[Links]
 
 
 class TreeBuilder:
@@ -239,12 +242,13 @@ class TreeBuilder:
         skills: Sequence[str] = (),
         certifications: Sequence[str] = (),
         languages: str = "",
-    ) -> Tree:
-        """The tree for ``items``: the shape, then each experience's links, one attach call each, side by side."""
+    ) -> Tuple[Tree, Items]:
+        """The tree, and the items with their leaves: the shape, then one attach call per experience, side by side."""
         nodes = self._shape(items, market, skills, certifications, languages)
         todo = [(n, x.id) for n, x in enumerate(items.experiences)]
         blocks = self._graph().invoke({"todo": todo, "nodes": nodes, "items": items})["attached"] if todo else []
-        return Tree(nodes=nodes, experiences=blocks)
+        links = {iid: leaves for block in blocks for iid, leaves in block.items()}
+        return Tree(nodes=nodes), with_leaves(items, links)
 
     # --- the shape --------------------------------------------------------------------
     def _shape(
@@ -325,7 +329,7 @@ class TreeBuilder:
             add_usage(self.usage, usage, self._lock)
         work = [i.id for i in items.items if i.experience == e and i.type in ("action", "result")]
         logger.info(
-            f"e{e}: {sum(map(len, block.links.values()))} links, {sum(i not in block.links for i in work)} of "
+            f"e{e}: {sum(map(len, block.values()))} links, {sum(i not in block for i in work)} of "
             f"{len(work)} action and result items unlinked; {cost(usage)}"
         )
         return {"answers": [(task["position"], block)]}

@@ -1,7 +1,8 @@
 """The store's first layer: base items and stories, and the checks the compile runs on them.
 
 The profile's experiences cut into numbered base items (context, action, result), grouped into
-stories (S1). Everything later is built from this file, never from the profile.
+stories (S1). The Skill tree then sets each item's ``leaves`` (S2). Everything later is built from
+this file, never from the profile.
 
 The checks here are pure: values in, values out. They live with the shapes the compile
 (:mod:`.items`) builds.
@@ -11,7 +12,7 @@ from __future__ import annotations
 
 import re
 from datetime import date
-from typing import Any, Iterable, List, Literal, Mapping, Optional
+from typing import Any, Dict, Iterable, List, Literal, Mapping, Optional
 
 from pydantic import BaseModel, ConfigDict
 
@@ -58,6 +59,7 @@ class Item(_Strict):
     tech: List[str] = []
     tags: List[str] = []
     story: Optional[str] = None  # None = experience-level context
+    leaves: Dict[str, int] = {}  # leaf id -> level 1-3, set by the Skill tree
 
 
 class Story(_Strict):

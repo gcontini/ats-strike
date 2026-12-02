@@ -9,9 +9,10 @@ a client keeps its files. Log lines and model-call costs flow through the active
 **The store** is the pack's ``cache/``: ``items.json`` (Profile breakdown), ``tree.json`` (Skill
 tree) and ``pool.json`` (Bullet writing, then Bullet review). Each file missing is built, in that
 order, and stored at once as a ``CACHE`` item; the client keeps it in the server folder's
-``cache/`` and sends it back with every request. There is no hashing: after a profile change, the
-user deletes ``cache/``. Every load puts each ladder bullet on the rung its text fills; when one
-moves, ``pool.json`` is stored again.
+``cache/`` and sends it back with every request. The Skill tree puts the leaves on the items, so
+an ``items.json`` built in a run builds the tree in that run too, and ``items.json`` is stored again.
+There is no hashing: after a profile change, the user deletes ``cache/``. Every load puts each
+ladder bullet on the rung its text fills; when one moves, ``pool.json`` is stored again.
 
 The store takes about 26 minutes, so the first job of a profile is that much longer.
 
@@ -222,21 +223,22 @@ class Pipeline:
 
         with provider_errors():
             # --- the store
-            if items is None:
+            items_built = items is None
+            if items_built:
                 run.start("Profile breakdown")
                 with stage("Profile breakdown"):
                     compiler = ItemCompiler(llm=self.llm, system_prompt=self.prompts["items"])
                     items = compiler.compile(profile, today=today)
                     keep("items.json", _dump(items))
                     run.done("Profile breakdown", compiler.usage, f"{len(items.items)} items; stored items.json")
-            if tree is None:
+            if items_built or tree is None:
                 run.start("Skill tree")
                 with stage("Skill tree"):
                     market = with_profile(self.market, items, profile.get("skills") or [])
                     builder = TreeBuilder(
                         llm=self.llm, shape_prompt=self.prompts["tree_shape"], attach_prompt=self.prompts["tree_attach"]
                     )
-                    tree = builder.build(
+                    tree, items = builder.build(
                         items,
                         market,
                         skills=profile.get("skills") or [],
@@ -244,7 +246,8 @@ class Pipeline:
                         languages=data.get("languages") or "",
                     )
                     keep("tree.json", tree_dump(tree))
-                    run.done("Skill tree", builder.usage, f"{len(tree.nodes)} nodes; stored tree.json")
+                    keep("items.json", _dump(items))
+                    run.done("Skill tree", builder.usage, f"{len(tree.nodes)} nodes; stored tree.json and items.json")
             if pool is None:
                 run.start("Bullet writing")
                 with stage("Bullet writing"):

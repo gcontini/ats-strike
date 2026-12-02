@@ -1,10 +1,11 @@
 """The store's second layer: one competence tree shared by every CV, and the market it is named by.
 
 Three levels (discipline "4", competence "4.1", leaf "4.1.2"), named the way job descriptions
-name things. Each experience's items are linked to the leaves they prove (S2). The file holds
-what the calls and the user decided: nodes, links, hand notes. What follows from them — each
-leaf's status, the market's frequencies — is recomputed on every load (:func:`leaf_status`), so it
-is current after a hand edit.
+name things. Each experience's items are linked to the leaves they prove (S2), and the links are
+kept on the items (``Item.leaves``), not here. The file holds the nodes: what the calls and the
+user decided, hand notes included. What follows from the nodes and the items — each leaf's
+status, the market's frequencies — is recomputed on every load (:func:`leaf_status`), so it is
+current after a hand edit.
 
 Pure: values in, values out.
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 import json
 import re
 from collections import Counter, defaultdict
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 
 from .store import Item, Items, _Strict, squash
 from .terms import has_term, norm
@@ -61,14 +62,8 @@ class Node(_Strict):
     confirmed: bool = False  # set by hand: the user backs a weak leaf
 
 
-class ExperienceLinks(_Strict):
-    experience: int
-    links: Dict[str, Dict[str, int]]  # item id -> {leaf id: level 1-3}
-
-
 class Tree(_Strict):
     nodes: List[Node]  # parents before children
-    experiences: List[ExperienceLinks]
 
 
 # --- small pure helpers -------------------------------------------------------------
@@ -117,19 +112,30 @@ def _work(item: Optional[Item]) -> bool:
     return item is not None and item.type in ("action", "result")
 
 
-def leaf_links(tree: Tree, items: Items) -> Dict[str, Dict[str, int]]:
-    """leaf id -> {item id: level}, over every experience; a context link counted at level 1 at
-    most, a link to an unknown item left out."""
-    by_id = {i.id: i for i in items.items}
+def item_leaves(items: Items) -> Dict[str, Dict[str, int]]:
+    """item id -> {leaf id: level}; a context item's level clamped to 1, a hand edit may set more."""
+    return {
+        i.id: {leaf: min(lvl, 1) if i.type == "context" else lvl for leaf, lvl in i.leaves.items()}
+        for i in items.items
+        if i.leaves
+    }
+
+
+def leaf_links(items: Items) -> Dict[str, Dict[str, int]]:
+    """leaf id -> {item id: level}: :func:`item_leaves` turned round."""
     out: Dict[str, Dict[str, int]] = defaultdict(dict)
-    for block in tree.experiences:
-        for iid, leaves in block.links.items():
-            item = by_id.get(iid)
-            if item is None:
-                continue
-            for leaf, lvl in leaves.items():
-                out[leaf][iid] = min(lvl, 1) if item.type == "context" else lvl
+    for iid, leaves in item_leaves(items).items():
+        for leaf, lvl in leaves.items():
+            out[leaf][iid] = lvl
     return dict(out)
+
+
+def with_leaves(items: Items, links: Mapping[str, Mapping[str, int]]) -> Items:
+    """The items with their leaves set from ``links`` (item id -> {leaf id: level}); an item that
+    ``links`` does not name has none."""
+    return items.model_copy(
+        update={"items": [i.model_copy(update={"leaves": dict(links.get(i.id, {}))}) for i in items.items]}
+    )
 
 
 # --- status (decision 3) --------------------------------------------------------------
@@ -144,7 +150,7 @@ def leaf_status(tree: Tree, items: Items) -> Dict[str, str]:
     A competence or discipline takes the best status among its children.
     """
     by_id = {i.id: i for i in items.items}
-    linked = leaf_links(tree, items)
+    linked = leaf_links(items)
     status: Dict[str, str] = {}
     for node in tree.nodes:
         if level(node.id) != 3:
@@ -224,20 +230,16 @@ def structure_faults(nodes: Sequence[Node]) -> List[str]:
 def tree_dump(tree: Tree) -> str:
     """The file's text: one node per line, so a hand edit and a diff stay readable."""
     nodes = ",\n".join("  " + json.dumps(n.model_dump(), ensure_ascii=False) for n in tree.nodes)
-    blocks = json.dumps([b.model_dump() for b in tree.experiences], ensure_ascii=False, indent=1)
-    return (
-        f'{{\n "nodes": [\n{nodes}\n ],\n'
-        f' "experiences": {blocks}\n}}\n'
-    )
+    return f'{{\n "nodes": [\n{nodes}\n ]\n}}\n'
 
 
 __all__ = [
-    "ExperienceLinks",
     "Market",
     "MarketRequirement",
     "MarketTerm",
     "Node",
     "Tree",
+    "item_leaves",
     "leaf_links",
     "leaf_status",
     "level",
@@ -247,5 +249,6 @@ __all__ = [
     "structure_faults",
     "tree_dump",
     "unasked",
+    "with_leaves",
     "with_profile",
 ]

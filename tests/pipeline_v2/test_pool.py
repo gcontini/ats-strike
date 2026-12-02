@@ -18,6 +18,7 @@ from common.errors import ModelOutputError
 from pipeline_v2 import ROLES, Pool, PoolReviewer, PoolWriter, pool_dump, resources_dir, settle_pool
 from pipeline_v2.pool import batches, json_object
 from pipeline_v2.pool_review import dumps, pieces_of
+from pipeline_v2.tree_store import item_leaves
 from pipeline_v2.pool_store import (
     Bullet,
     ExperiencePool,
@@ -27,7 +28,6 @@ from pipeline_v2.pool_store import (
     Skill,
     StoryPool,
     career_years,
-    item_leaves,
     item_weights,
     lines,
     numbers,
@@ -115,8 +115,8 @@ def test_lines_of_a_bullet_and_of_a_role_summary():
     assert lines("x" * 100, 100) == 1 and lines("x" * 101, 100) == 2
 
 
-def test_nodes_take_the_highest_level_with_context_clamped(long_items, long_tree):
-    leaves = item_leaves(long_tree, long_items)
+def test_nodes_take_the_highest_level_with_context_clamped(long_items):
+    leaves = item_leaves(long_items)
     assert piece_nodes(["e0.i01", "e0.i04", "e0.i05"], leaves) == {"1.1.1": 3, "1.1.2": 1, "2.1.1": 1}
     assert piece_nodes(["e0.i03"], leaves) == {}
 

@@ -52,14 +52,13 @@ from .pool_store import (
     Pool,
     Skill,
     _month_span,
-    item_leaves,
     lines,
     piece_nodes,
     rung_of,
 )
 from .store import Items, _plain, _Strict, is_work
 from .terms import count_term
-from .tree_store import Tree, leaf_status, level, parent
+from .tree_store import Tree, item_leaves, leaf_status, level, parent
 
 # --- the page: measured on resources/v2/resume.tex.jinja (S7's calibration of 2026-11-19), in points
 PITCH_PT = 11.96
@@ -176,7 +175,7 @@ def context(
 ) -> Context:
     """Everything the scores and the selection read for one job. ``weights`` are :func:`recency`'s;
     a job it does not name weighs 1."""
-    leaves = item_leaves(tree, items)
+    leaves = item_leaves(items)
     weight = {x.id: weights.get(x.id, 1.0) for x in items.experiences}
     ladder: Dict[str, Dict[int, Tuple[Piece, ...]]] = {}
     groups: Dict[str, Dict[str, Tuple[Piece, ...]]] = {}

@@ -85,7 +85,7 @@ def store_calls(llm: FakeLLM) -> int:
 def test_a_full_cache_makes_no_store_call_and_writes_a_cv(tmp_path):
     built = Sink()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
-    assert built.names("CACHE") == ["items.json", "tree.json", "pool.json"]
+    assert built.names("CACHE") == ["items.json", "tree.json", "items.json", "pool.json"]
     (tmp_path / "b").mkdir()
     llm, sink = fake(), Sink()
     summary = Pipeline(llm=llm).cv({**pack(), **built.cache()}, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
@@ -137,3 +137,16 @@ def test_a_pack_with_no_signature_image_compiles_with_the_blank_one(tmp_path):
     sink = Sink()
     Pipeline(llm=fake()).cv(bare, {"job_description.txt": JD}, {}, tmp_path, sink)
     assert next(o.content for o in sink.outputs if o.name == "cv.pdf").startswith(b"%PDF")
+
+
+@needs_latex
+def test_a_missing_items_file_builds_the_tree_again_so_the_leaves_are_new(tmp_path):
+    built = Sink()
+    Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
+    cache = {name: blob for name, blob in built.cache().items() if name != "cache/items.json"}
+    (tmp_path / "b").mkdir()
+    sink = Sink()
+    Pipeline(llm=fake()).cv({**pack(), **cache}, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
+    assert sink.names("CACHE") == ["items.json", "tree.json", "items.json"]
+    stored = json.loads(sink.cache()["cache/items.json"])
+    assert any(item["leaves"] for item in stored["items"])
