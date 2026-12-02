@@ -25,9 +25,10 @@ mission: what a reader needs in order to understand every bullet that follows.
 * uses: the ids of every item it takes a fact from: every item of EXPERIENCE CONTEXT, and context items only.
 
 COMPACT LINE
-A job may be printed with its header and this ONE line only, to keep the career complete when the job matters little
+A job may be printed with its header and this text only, to keep the career complete when the job matters little
 for the application.
-* At most 95 characters, starting with a past-tense verb.
+* Two printed lines: around 180 characters, never more than 190, starting with a past-tense verb. Count the
+  characters, spaces included.
 * It tells the main work of the job, the weight-3 duties first, with the technologies or methods a recruiter searches
   for. Dense, but a sentence, not a list of keywords.
 * uses: the ids of the items it draws on, at least one of them an action.
