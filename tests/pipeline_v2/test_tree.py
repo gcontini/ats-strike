@@ -272,8 +272,8 @@ def fake(*replies) -> FakeLLM:
 def builder(llm) -> TreeBuilder:
     return TreeBuilder(
         llm=llm,
-        shape_prompt=(resources_dir() / "sys_prompt_tree_shape.txt").read_text(encoding="utf-8"),
-        attach_prompt=(resources_dir() / "sys_prompt_tree_attach.txt").read_text(encoding="utf-8"),
+        shape_prompt=(resources_dir() / "sys_prompt_cache_tree_shape.txt").read_text(encoding="utf-8"),
+        attach_prompt=(resources_dir() / "sys_prompt_cache_tree_attach.txt").read_text(encoding="utf-8"),
     )
 
 

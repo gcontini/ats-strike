@@ -20,12 +20,11 @@ The store takes about 26 minutes, so the first job of a profile is that much lon
 ``cv.json`` (the document) and ``cv.tex``, and the job's steps under ``steps/``: the allocation,
 the plan and the varnish, each as ``.json``.
 
-**Prompts:** A pack's ``sys_prompt_<name>.txt`` replaces that shipped prompt for the request. The
-prompts for cached steps (Profile breakdown: ``items``, Skill tree: ``tree_shape``, ``tree_attach``,
-Bullet writing/review: ``pool_experience``, ``pool_ladder``, ``pool_profile``, ``pool_rules``,
-``pool_review``) only apply once their cache file is deleted; per-job prompts (``allocate``,
-``varnish_compose``, ``varnish_headline``, ``varnish_terms``, ``highlight``) apply on the next CV. A pack's
-``resume.tex.jinja`` replaces the shipped template the same way, in a CV and in a render.
+**Prompts:** A pack's ``sys_prompt_<name>.txt`` replaces that shipped prompt for the request. Any
+``sys_prompt_cache_*.txt`` (the prompts that build the cache) only applies once its cache file is
+deleted; per-job prompts (``allocate``, ``varnish_compose``, ``varnish_headline``, ``varnish_terms``,
+``highlight``) apply on the next CV. A pack's ``resume.tex.jinja`` replaces the shipped template the
+same way, in a CV and in a render.
 
 Every expected failure leaves as a :class:`PipelineError` with a ``kind``, as v1's do.
 """
@@ -254,7 +253,7 @@ class Pipeline:
             if items_built:
                 run.start("Profile breakdown")
                 with stage("Profile breakdown"):
-                    compiler = ItemCompiler(llm=self.llm, system_prompt=prompt["items"])
+                    compiler = ItemCompiler(llm=self.llm, system_prompt=prompt["cache_items"])
                     items = compiler.compile(profile, today=today)
                     keep("items.json", _dump(items))
                     run.done("Profile breakdown", compiler.usage, f"{len(items.items)} items; stored items.json")
@@ -263,7 +262,9 @@ class Pipeline:
                 with stage("Skill tree"):
                     market = with_profile(self.market, items, profile.get("skills") or [])
                     builder = TreeBuilder(
-                        llm=self.llm, shape_prompt=prompt["tree_shape"], attach_prompt=prompt["tree_attach"]
+                        llm=self.llm,
+                        shape_prompt=prompt["cache_tree_shape"],
+                        attach_prompt=prompt["cache_tree_attach"],
                     )
                     tree, items = builder.build(
                         items,
@@ -280,17 +281,17 @@ class Pipeline:
                 with stage("Bullet writing"):
                     writer = PoolWriter(
                         llm=self.llm,
-                        experience_prompt=prompt["pool_experience"],
-                        ladder_prompt=prompt["pool_ladder"],
-                        profile_prompt=prompt["pool_profile"],
-                        rules=prompt["pool_rules"],
+                        experience_prompt=prompt["cache_pool_experience"],
+                        ladder_prompt=prompt["cache_pool_ladder"],
+                        profile_prompt=prompt["cache_pool_profile"],
+                        rules=prompt["cache_pool_rules"],
                     )
                     written = writer.write(items, tree, profile, today=today)
                     run.done("Bullet writing", writer.usage, f"{len(written.experiences)} experience(s) written")
                 # The time for the review was asked before the writing: the written pool is not dropped.
                 run.start("Bullet review")
                 with stage("Bullet review"):
-                    reviewer = PoolReviewer(llm=self.llm, prompt=prompt["pool_review"])
+                    reviewer = PoolReviewer(llm=self.llm, prompt=prompt["cache_pool_review"])
                     pool, asked = reviewer.review(written, profile)
                     keep("pool.json", pool_dump(pool))
                     run.done("Bullet review", reviewer.usage, f"{asked} replacement(s) asked; stored pool.json")

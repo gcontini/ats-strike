@@ -252,7 +252,7 @@ def fake(reply=answer) -> FakeLLM:
 
 def writer(llm) -> PoolWriter:
     def prompt(name: str) -> str:
-        return (resources_dir() / f"sys_prompt_pool_{name}.txt").read_text(encoding="utf-8")
+        return (resources_dir() / f"sys_prompt_cache_pool_{name}.txt").read_text(encoding="utf-8")
 
     return PoolWriter(
         llm=llm,
@@ -504,7 +504,7 @@ def reviewing(replacements: list) -> FakeLLM:
 
 
 def review(llm, items, tree, profile):
-    prompt = (resources_dir() / "sys_prompt_pool_review.txt").read_text(encoding="utf-8")
+    prompt = (resources_dir() / "sys_prompt_cache_pool_review.txt").read_text(encoding="utf-8")
     return PoolReviewer(llm=llm, prompt=prompt).review(clean_pool(), profile)
 
 

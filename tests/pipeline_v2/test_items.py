@@ -201,7 +201,7 @@ def test_a_reply_that_does_not_validate_raises():
 
 # --- the graph ---------------------------------------------------------------------------------------
 def compiler(llm) -> ItemCompiler:
-    prompt = (resources_dir() / "sys_prompt_items.txt").read_text(encoding="utf-8")
+    prompt = (resources_dir() / "sys_prompt_cache_items.txt").read_text(encoding="utf-8")
     return ItemCompiler(llm=llm, system_prompt=prompt)
 
 

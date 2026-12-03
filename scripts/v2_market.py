@@ -215,7 +215,7 @@ def main() -> int:
             build_jobs=len(builds), corpus_jobs=len(jds), excluded=excluded, terms=with_terms, requirements=requirements
         )
 
-    prompt = (resources_dir() / "sys_prompt_tree_shape.txt").read_text(encoding="utf-8")
+    prompt = (resources_dir() / "sys_prompt_cache_tree_shape.txt").read_text(encoding="utf-8")
     empty = Items(profile_sha256="", experiences=[], items=[])
 
     def tokens(m: Market) -> int:

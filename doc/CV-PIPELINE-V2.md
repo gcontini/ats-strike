@@ -582,11 +582,12 @@ The weights stay internal until the evaluation shows they move the CV.
 ## 6.1 Changing prompts for one request
 
 A pack's ``sys_prompt_<name>.txt`` replaces that shipped prompt for the request: `sys_prompt_allocate.txt`,
-`sys_prompt_tree_shape.txt`, `sys_prompt_items.txt`, any of the ``pool_*`` and `varnish_*` prompts,
-`sys_prompt_highlight.txt`, and others. The prompts for cached steps (`items`, `tree_shape`,
-`tree_attach`, `pool_experience`, `pool_ladder`, `pool_profile`, `pool_rules`, `pool_review`) only
-apply once their cache file is deleted; per-job prompts apply on the next CV. A pack's `resume.tex.jinja`
-replaces the shipped template the same way, in a CV and in a render.
+any of the `sys_prompt_varnish_*` prompts, `sys_prompt_highlight.txt`, and others. Any
+`sys_prompt_cache_*.txt` (the prompts that build the cache: `cache_items`, `cache_tree_shape`,
+`cache_tree_attach`, `cache_pool_experience`, `cache_pool_ladder`, `cache_pool_profile`,
+`cache_pool_rules`, `cache_pool_review`) only applies once its cache file is deleted; per-job prompts
+apply on the next CV. A pack's `resume.tex.jinja` replaces the shipped template the same way, in a CV
+and in a render.
 
 ## 7. What v2 does without
 

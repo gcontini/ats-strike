@@ -40,7 +40,7 @@ def example_items() -> Items:
     duty one action, two duties per story. Copy it before changing it."""
     llm = FakeLLM(roles=ROLES)
     llm["compile"].replies = [cut]
-    prompt = (resources_dir() / "sys_prompt_items.txt").read_text(encoding="utf-8")
+    prompt = (resources_dir() / "sys_prompt_cache_items.txt").read_text(encoding="utf-8")
     profile = json.loads((EXAMPLE_CANDIDATE / "candidate_profile.json").read_text())
     return ItemCompiler(llm=llm, system_prompt=prompt).compile(profile, today=date(2026, 11, 18))
 
