@@ -167,6 +167,18 @@ def test_a_document_is_rendered_into_a_tex_and_a_pdf(pipeline, fake_llm, example
 
 
 @needs_latex
+def test_a_pack_template_replaces_the_shipped_one_in_a_render(
+    pipeline, fake_llm, example_pack, tmp_path, sample_document, bundle
+):
+    marker = "% pack template marker"
+    marked = {**example_pack, "resume.tex.jinja": (marker + "\n" + bundle.template_source).encode()}
+    job = {"job_description.txt": b"x" * 1200, "cv.json": json.dumps(sample_document).encode()}
+    sink = Recorder()
+    pipeline.render(marked, job, tmp_path, sink)
+    assert marker in sink.named("cv.tex").content
+
+
+@needs_latex
 def test_a_tex_is_compiled_into_a_pdf_only(pipeline, fake_llm, tmp_path):
     tex = "\\documentclass{article}\\begin{document}Edited By Hand\\end{document}"
     sink = Recorder()

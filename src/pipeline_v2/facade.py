@@ -24,7 +24,8 @@ the plan and the varnish, each as ``.json``.
 prompts for cached steps (Profile breakdown: ``items``, Skill tree: ``tree_shape``, ``tree_attach``,
 Bullet writing/review: ``pool_experience``, ``pool_ladder``, ``pool_profile``, ``pool_rules``,
 ``pool_review``) only apply once their cache file is deleted; per-job prompts (``allocate``,
-``varnish_compose``, ``varnish_headline``, ``varnish_terms``, ``highlight``) apply on the next CV.
+``varnish_compose``, ``varnish_headline``, ``varnish_terms``, ``highlight``) apply on the next CV. A pack's
+``resume.tex.jinja`` replaces the shipped template the same way, in a CV and in a render.
 
 Every expected failure leaves as a :class:`PipelineError` with a ``kind``, as v1's do.
 """
@@ -78,6 +79,7 @@ STORE_FILES = ("items.json", "tree.json", "pool.json")
 JD_FILE = "job_description.txt"
 DOCUMENT_FILE = "cv.json"
 TEX_FILE = "cv.tex"
+TEMPLATE_FILE = "resume.tex.jinja"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg")
 
 M = TypeVar("M", bound=BaseModel)
@@ -122,6 +124,12 @@ def prompts(pack: Files, shipped: Mapping[str, str]) -> Dict[str, str]:
         if override is not None:
             result[name] = override
     return result
+
+
+def template(pack: Files, shipped: str) -> str:
+    """The pack's top-level ``resume.tex.jinja`` when it sends one, else the shipped template."""
+    override = text_file(pack, TEMPLATE_FILE)
+    return shipped if override is None else override
 
 
 def jd_text(job: Files) -> str:
@@ -193,7 +201,7 @@ class Pipeline:
         self.latex_timeout = latex_timeout
         folder = resources_dir()
         self.prompts = {p.stem.removeprefix("sys_prompt_"): p.read_text(encoding="utf-8") for p in folder.glob("*.txt")}
-        self.template = (folder / "resume.tex.jinja").read_text(encoding="utf-8")
+        self.template = (folder / TEMPLATE_FILE).read_text(encoding="utf-8")
         self.market = Market.model_validate_json((folder / "market.json").read_text(encoding="utf-8"))
         #: The blank signature, so the template compiles when the pack has no image of that name.
         self.assets = {p.name: p.read_bytes() for p in folder.glob("*.png")}
@@ -335,7 +343,7 @@ class Pipeline:
             run.start("Page layout")
             with stage("Page layout"):
                 renderer = CVRenderer(
-                    template_source=self.template,
+                    template_source=template(pack, self.template),
                     assets={**self.assets, **images(pack)},
                     work_dir=work_dir,
                     latex_timeout=self.latex_timeout,
@@ -360,7 +368,7 @@ class Pipeline:
 
     def _render(self, pack: Files, job: Files, work_dir: Path, sink: Sink, action: str) -> str:
         renderer = CVRenderer(
-            template_source=self.template,
+            template_source=template(pack, self.template),
             assets={**self.assets, **images(pack)},
             work_dir=work_dir,
             latex_timeout=self.latex_timeout,

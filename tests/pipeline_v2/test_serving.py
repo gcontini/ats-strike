@@ -19,7 +19,7 @@ from v2_helpers import cut
 
 from common.errors import BadPartError
 from pipeline_v2 import ROLES, Pipeline, resources_dir
-from pipeline_v2.facade import prompts
+from pipeline_v2.facade import prompts, template
 
 needs_latex = pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex not installed")
 
@@ -47,6 +47,14 @@ class Sink:
 
 def pack() -> dict:
     return {p.name: p.read_bytes() for p in EXAMPLE_CANDIDATE.iterdir()}
+
+
+MARKER = "% pack template marker"
+
+
+def marked_template() -> bytes:
+    """The shipped template with a line of its own in front, so a CV that used the pack's is told apart."""
+    return (MARKER + "\n" + (resources_dir() / "resume.tex.jinja").read_text(encoding="utf-8")).encode()
 
 
 def fake() -> FakeLLM:
@@ -129,6 +137,38 @@ def test_a_pack_sys_prompt_allocate_txt_overrides_the_shipped_prompt(tmp_path):
     system = next(m["content"] for m in llm["allocate"].calls[0]["messages"] if m["role"] == "system")
     assert system.startswith(my_allocate.decode("utf-8"))
     assert not system.startswith((resources_dir() / "sys_prompt_allocate.txt").read_text(encoding="utf-8"))
+
+
+def test_template_keeps_shipped_when_pack_has_none():
+    assert template({}, "SHIPPED") == "SHIPPED"
+
+
+def test_template_replaces_with_pack_file():
+    assert template({"resume.tex.jinja": b"MINE"}, "SHIPPED") == "MINE"
+
+
+@needs_latex
+def test_a_pack_template_replaces_the_shipped_one_in_a_render(tmp_path):
+    built = Sink()
+    Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
+    document = next(o.content for o in built.outputs if o.name == "cv.json").encode()
+    (tmp_path / "b").mkdir()
+    sink = Sink()
+    Pipeline(llm=fake()).render(
+        {**pack(), "resume.tex.jinja": marked_template()}, {"cv.json": document}, tmp_path / "b", sink
+    )
+    assert MARKER in next(o.content for o in sink.outputs if o.name == "cv.tex")
+
+
+@needs_latex
+def test_a_pack_template_replaces_the_shipped_one_in_a_cv(tmp_path):
+    built = Sink()
+    Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
+    (tmp_path / "b").mkdir()
+    sink = Sink()
+    marked = {**pack(), **built.cache(), "resume.tex.jinja": marked_template()}
+    Pipeline(llm=fake()).cv(marked, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
+    assert MARKER in next(o.content for o in sink.outputs if o.name == "cv.tex")
 
 
 @needs_latex

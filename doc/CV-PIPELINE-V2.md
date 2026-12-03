@@ -585,7 +585,8 @@ A pack's ``sys_prompt_<name>.txt`` replaces that shipped prompt for the request:
 `sys_prompt_tree_shape.txt`, `sys_prompt_items.txt`, any of the ``pool_*`` and `varnish_*` prompts,
 `sys_prompt_highlight.txt`, and others. The prompts for cached steps (`items`, `tree_shape`,
 `tree_attach`, `pool_experience`, `pool_ladder`, `pool_profile`, `pool_rules`, `pool_review`) only
-apply once their cache file is deleted; per-job prompts apply on the next CV.
+apply once their cache file is deleted; per-job prompts apply on the next CV. A pack's `resume.tex.jinja`
+replaces the shipped template the same way, in a CV and in a render.
 
 ## 7. What v2 does without
 
