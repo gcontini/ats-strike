@@ -17,7 +17,9 @@ from test_pool import sized
 from test_tree import answer as tree_answer
 from v2_helpers import cut
 
+from common.errors import BadPartError
 from pipeline_v2 import ROLES, Pipeline, resources_dir
+from pipeline_v2.facade import prompts
 
 needs_latex = pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex not installed")
 
@@ -79,6 +81,54 @@ def fake() -> FakeLLM:
 
 def store_calls(llm: FakeLLM) -> int:
     return len(llm["compile"].calls) + len(llm["review"].calls)
+
+
+def test_prompts_keeps_shipped_when_pack_has_none():
+    shipped = {"allocate": "ALLOCATE PROMPT", "highlight": "HIGHLIGHT PROMPT"}
+    result = prompts({}, shipped)
+    assert result == shipped
+
+
+def test_prompts_replaces_with_pack_file():
+    shipped = {"allocate": "ALLOCATE PROMPT", "highlight": "HIGHLIGHT PROMPT"}
+    pack = {"sys_prompt_allocate.txt": b"MY ALLOCATE"}
+    result = prompts(pack, shipped)
+    assert result == {"allocate": "MY ALLOCATE", "highlight": "HIGHLIGHT PROMPT"}
+
+
+def test_prompts_strips_bom():
+    shipped = {"allocate": "ALLOCATE PROMPT"}
+    pack = {"sys_prompt_allocate.txt": "﻿MY ALLOCATE".encode("utf-8")}
+    result = prompts(pack, shipped)
+    assert result["allocate"] == "MY ALLOCATE"
+
+
+def test_prompts_ignores_unknown_sys_prompt_files():
+    shipped = {"allocate": "ALLOCATE PROMPT"}
+    pack = {"sys_prompt_unknown.txt": b"UNKNOWN"}
+    result = prompts(pack, shipped)
+    assert result == shipped
+
+
+def test_prompts_raises_on_non_utf8_file():
+    shipped = {"allocate": "ALLOCATE PROMPT"}
+    pack = {"sys_prompt_allocate.txt": b"\xff\xfe\x00"}
+    with pytest.raises(BadPartError, match="sys_prompt_allocate.txt"):
+        prompts(pack, shipped)
+
+
+@needs_latex
+def test_a_pack_sys_prompt_allocate_txt_overrides_the_shipped_prompt(tmp_path):
+    built = Sink()
+    Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
+    (tmp_path / "b").mkdir()
+    llm, sink = fake(), Sink()
+    my_allocate = b"MY ALLOCATE PROMPT"
+    override_pack = {**pack(), **built.cache(), "sys_prompt_allocate.txt": my_allocate}
+    Pipeline(llm=llm).cv(override_pack, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
+    system = next(m["content"] for m in llm["allocate"].calls[0]["messages"] if m["role"] == "system")
+    assert system.startswith(my_allocate.decode("utf-8"))
+    assert not system.startswith((resources_dir() / "sys_prompt_allocate.txt").read_text(encoding="utf-8"))
 
 
 @needs_latex

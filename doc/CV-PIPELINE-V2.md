@@ -579,6 +579,14 @@ literal = 0.5       # inside the keyword score: the job's own words against prov
 
 The weights stay internal until the evaluation shows they move the CV.
 
+## 6.1 Changing prompts for one request
+
+A pack's ``sys_prompt_<name>.txt`` replaces that shipped prompt for the request: `sys_prompt_allocate.txt`,
+`sys_prompt_tree_shape.txt`, `sys_prompt_items.txt`, any of the ``pool_*`` and `varnish_*` prompts,
+`sys_prompt_highlight.txt`, and others. The prompts for cached steps (`items`, `tree_shape`,
+`tree_attach`, `pool_experience`, `pool_ladder`, `pool_profile`, `pool_rules`, `pool_review`) only
+apply once their cache file is deleted; per-job prompts apply on the next CV.
+
 ## 7. What v2 does without
 
 v1 stays, served at `/v1`. v2 has none of v1's:

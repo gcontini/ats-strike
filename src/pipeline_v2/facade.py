@@ -20,6 +20,12 @@ The store takes about 26 minutes, so the first job of a profile is that much lon
 ``cv.json`` (the document) and ``cv.tex``, and the job's steps under ``steps/``: the allocation,
 the plan and the varnish, each as ``.json``.
 
+**Prompts:** A pack's ``sys_prompt_<name>.txt`` replaces that shipped prompt for the request. The
+prompts for cached steps (Profile breakdown: ``items``, Skill tree: ``tree_shape``, ``tree_attach``,
+Bullet writing/review: ``pool_experience``, ``pool_ladder``, ``pool_profile``, ``pool_rules``,
+``pool_review``) only apply once their cache file is deleted; per-job prompts (``allocate``,
+``varnish_compose``, ``varnish_headline``, ``varnish_terms``, ``highlight``) apply on the next CV.
+
 Every expected failure leaves as a :class:`PipelineError` with a ``kind``, as v1's do.
 """
 
@@ -104,6 +110,18 @@ def images(pack: Files) -> Dict[str, bytes]:
     return {
         name: blob for name, blob in pack.items() if "/" not in name and PurePosixPath(name).suffix in IMAGE_SUFFIXES
     }
+
+
+def prompts(pack: Files, shipped: Mapping[str, str]) -> Dict[str, str]:
+    """The shipped prompts, each replaced by the pack's top-level ``sys_prompt_<name>.txt`` when
+    it sends one. A file of no shipped prompt's name is ignored. Text is UTF-8 with a BOM stripped;
+    a file that is not UTF-8 raises ``BadPartError``. Absent files keep their shipped prompts."""
+    result = dict(shipped)
+    for name in shipped:
+        override = text_file(pack, f"sys_prompt_{name}.txt")
+        if override is not None:
+            result[name] = override
+    return result
 
 
 def jd_text(job: Files) -> str:
@@ -203,6 +221,7 @@ class Pipeline:
         if action != "generate":
             return self._render(pack, job, work_dir, sink, action)
 
+        prompt = prompts(pack, self.prompts)
         profile = json_file(pack, PROFILE_FILE, required=True)
         data = json_file(pack, DATA_FILE, required=True)
         jd = jd_text(job)
@@ -227,7 +246,7 @@ class Pipeline:
             if items_built:
                 run.start("Profile breakdown")
                 with stage("Profile breakdown"):
-                    compiler = ItemCompiler(llm=self.llm, system_prompt=self.prompts["items"])
+                    compiler = ItemCompiler(llm=self.llm, system_prompt=prompt["items"])
                     items = compiler.compile(profile, today=today)
                     keep("items.json", _dump(items))
                     run.done("Profile breakdown", compiler.usage, f"{len(items.items)} items; stored items.json")
@@ -236,7 +255,7 @@ class Pipeline:
                 with stage("Skill tree"):
                     market = with_profile(self.market, items, profile.get("skills") or [])
                     builder = TreeBuilder(
-                        llm=self.llm, shape_prompt=self.prompts["tree_shape"], attach_prompt=self.prompts["tree_attach"]
+                        llm=self.llm, shape_prompt=prompt["tree_shape"], attach_prompt=prompt["tree_attach"]
                     )
                     tree, items = builder.build(
                         items,
@@ -253,17 +272,17 @@ class Pipeline:
                 with stage("Bullet writing"):
                     writer = PoolWriter(
                         llm=self.llm,
-                        experience_prompt=self.prompts["pool_experience"],
-                        ladder_prompt=self.prompts["pool_ladder"],
-                        profile_prompt=self.prompts["pool_profile"],
-                        rules=self.prompts["pool_rules"],
+                        experience_prompt=prompt["pool_experience"],
+                        ladder_prompt=prompt["pool_ladder"],
+                        profile_prompt=prompt["pool_profile"],
+                        rules=prompt["pool_rules"],
                     )
                     written = writer.write(items, tree, profile, today=today)
                     run.done("Bullet writing", writer.usage, f"{len(written.experiences)} experience(s) written")
                 # The time for the review was asked before the writing: the written pool is not dropped.
                 run.start("Bullet review")
                 with stage("Bullet review"):
-                    reviewer = PoolReviewer(llm=self.llm, prompt=self.prompts["pool_review"])
+                    reviewer = PoolReviewer(llm=self.llm, prompt=prompt["pool_review"])
                     pool, asked = reviewer.review(written, profile)
                     keep("pool.json", pool_dump(pool))
                     run.done("Bullet review", reviewer.usage, f"{asked} replacement(s) asked; stored pool.json")
@@ -271,7 +290,7 @@ class Pipeline:
             # --- the job
             run.start("Job reading")
             with stage("Job reading"):
-                allocator = Allocator(llm=self.llm, prompt=self.prompts["allocate"])
+                allocator = Allocator(llm=self.llm, prompt=prompt["allocate"])
                 allocation = allocator.allocate(jd, tree, items)
                 step("allocation.json", _dump(allocation))
                 run.done("Job reading", allocator.usage, f"{len(allocation.requirements)} requirements")
@@ -289,9 +308,9 @@ class Pipeline:
             with stage("Polish"):
                 varnisher = Varnisher(
                     llm=self.llm,
-                    compose_prompt=self.prompts["varnish_compose"],
-                    headline_prompt=self.prompts["varnish_headline"],
-                    terms_prompt=self.prompts["varnish_terms"],
+                    compose_prompt=prompt["varnish_compose"],
+                    headline_prompt=prompt["varnish_headline"],
+                    terms_prompt=prompt["varnish_terms"],
                 )
                 composed, varnish = varnisher.varnish(plan, ctx, profile, pool, items, allocation, data)
                 run.done(
@@ -309,7 +328,7 @@ class Pipeline:
                 )
                 found = marks(
                     sent[1],
-                    Highlighter(self.llm, self.prompts["highlight"], HIGHLIGHT).highlight(*sent, usage=highlighted),
+                    Highlighter(self.llm, prompt["highlight"], HIGHLIGHT).highlight(*sent, usage=highlighted),
                 )
                 run.done("Highlight", highlighted, f"{len(found)} text(s) marked")
 

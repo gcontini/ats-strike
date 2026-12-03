@@ -58,9 +58,11 @@ reasoning_effort       = "medium"
 temperature            = 0
 
 # The composition and the terms in: OpenAI on the Responses API, as v1's cv role (the user's choice of 2026-11-22,
-# over qwen3.8-max, which spent its whole thinking budget on the composition and made few edits).
+# over qwen3.8-max, which spent its whole thinking budget on the composition and made few edits). gpt-6.2-sol from
+# 2026-12-02, the user's choice over gpt-6.1-sol (doc/model-configurations.md, the cv-eval quick set). The release's
+# terraform.tfvars sets the same id as the ATS_V2_VARNISH_MODEL override until the next image.
 [models.v2_varnish]
-model                  = "gpt-6.1-sol"
+model                  = "gpt-6.2-sol"
 use_alternate_provider = 3
 api                    = "responses"
 reasoning_effort       = "high"
