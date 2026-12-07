@@ -243,7 +243,10 @@ class CVRenderer:
                 cmd,
                 cwd=str(self.work_dir),
                 capture_output=True,
-                text=True,
+                # TeX prints raw bytes, and can split a UTF-8 character
+                # across lines: its console is not always valid UTF-8.
+                encoding="utf-8",
+                errors="replace",
                 timeout=self.latex_timeout,
                 # nonstopmode still prompts "Enter file name:" for a missing
                 # include; with an inherited stdin that is a request that

@@ -135,6 +135,9 @@ class CVGenerator:
         self.progress = progress
         #: Every model call of the run, so a step can say what it cost.
         self.usage = Usage()
+        #: The document last handed to a render, so a render that fails can
+        #: still deliver what the model wrote.
+        self.document: Optional[Dict[str, Any]] = None
 
         renderer_kwargs: Dict[str, Any] = {}
         if latex_timeout is not None:
@@ -283,9 +286,8 @@ class CVGenerator:
             # Review, render, measure. Every attempt is rendered, rejected or
             # not, so there is always a CV to fall back on and both kinds of
             # complaint are found in the same round.
-            result = self.validator.validate(
-                cv_data, self._document(cv_data), attempt=attempt
-            )
+            self.document = self._document(cv_data)
+            result = self.validator.validate(cv_data, self.document, attempt=attempt)
             final_cv_data = cv_data
 
             if not result.violations and result.reviewed:
@@ -362,7 +364,7 @@ class CVGenerator:
 
         # The deliverable: the same render the page check did, on the
         # highlighted content, kept this time.
-        document = self._document(final_cv_data)
+        document = self.document = self._document(final_cv_data)
         with stage("render"):
             result = self.renderer.render_document(document, stem="cv")
         summary = (

@@ -109,7 +109,7 @@ model             = "qwen4-max"
 structured_output = "json_schema"
 max_output_tokens = 24500
 thinking          = "on"
-extra_body        = { thinking_budget = 8000 }
+extra_body        = { thinking_budget = 7000 }
 
 # The judge: reads the CV against the master profile and answers in plain
 # text, one violation per line — "OK" when there is nothing to fix. OpenAI on
@@ -117,7 +117,7 @@ extra_body        = { thinking_budget = 8000 }
 # temperature, so the reviewer samples, and the prompt's "from attempt 2 the
 # CV should pass" mindset is what makes the loop settle.
 [models.review]
-model                  = "gpt-6.1-sol"
+model                  = "gpt-6.2-sol"
 use_alternate_provider = 3
 api                    = "responses"
 reasoning_effort       = "high"

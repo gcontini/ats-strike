@@ -112,6 +112,18 @@ def test_a_written_cv_stores_the_document_the_tex_and_the_pdf_and_no_step(
     assert "tokens used=" in summary and "page(s)" in summary
 
 
+def test_a_cv_that_does_not_render_still_stores_the_document(
+    pipeline, fake_llm, example_pack, tmp_path
+):
+    a_good_run(fake_llm)
+    pack = {**example_pack, "resume.tex.jinja": b"{{ name.not_there.at_all }}"}
+    sink = Recorder()
+    with pytest.raises(PipelineError):
+        pipeline.cv(pack, JD, {}, tmp_path, sink)
+    assert [o.name for o in sink.outputs] == ["cv.json"]
+    assert json.loads(sink.named("cv.json").content)["job_title"]
+
+
 @needs_latex
 def test_the_document_is_indented_json_with_its_accents_kept(
     pipeline, fake_llm, example_pack, tmp_path

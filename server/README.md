@@ -69,7 +69,7 @@ doesn't need to change.
 | `analysis` | JD analysis, with web search | `qwen3.8-flash`, thinking on, max effort |
 | `letter` | Cover letters, with web search | `qwen3.8-flash`, thinking on, max effort |
 | `cv` | Writing the CV | `qwen3.8-max-0902`, thinking on, 8000-token budget |
-| `review` | Reviewing each CV against your profile, in plain text | `gpt-6.1-sol` on the Responses API (provider 3), high reasoning effort |
+| `review` | Reviewing each CV against your profile, in plain text | `gpt-6.2-sol` on the Responses API (provider 3), high reasoning effort |
 | `highlight` | The `**bold**` keyword pass | `qwen3.8-flash`, thinking **off** |
 
 Thinking is off for the highlighter deliberately: letting a reasoning model

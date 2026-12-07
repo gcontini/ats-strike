@@ -30,6 +30,8 @@ from .bundle import ResourceBundle, default_bundle
 from .cv_generator import CVGenerator
 from .cv_renderer import DEFAULT_LATEX_TIMEOUT, CVRenderer
 from .errors import (
+    LatexCompileError,
+    LatexTimeoutError,
     MissingPartError,
     ProviderError,
     ProviderTimeoutError,
@@ -151,18 +153,26 @@ class Pipeline:
         pages = packs.page_limit(settings)
         llm = self.llm.with_overrides("cv", **packs.sampling(settings))
 
-        with _provider_errors():
-            document, tex, pdf, summary = CVGenerator(
-                llm=llm,
-                bundle=bundle,
-                candidate=candidate,
-                inputs=inputs,
-                work_dir=work_dir,
-                max_attempts=self.max_attempts,
-                latex_timeout=self.latex_timeout,
-                page_limit=pages,
-                progress=sink.status,
-            ).generate(jd)
+        generator = CVGenerator(
+            llm=llm,
+            bundle=bundle,
+            candidate=candidate,
+            inputs=inputs,
+            work_dir=work_dir,
+            max_attempts=self.max_attempts,
+            latex_timeout=self.latex_timeout,
+            page_limit=pages,
+            progress=sink.status,
+        )
+        try:
+            with _provider_errors():
+                document, tex, pdf, summary = generator.generate(jd)
+        except (LatexCompileError, LatexTimeoutError):
+            # The model's work is paid for: a CV that does not compile is
+            # still delivered as data, to be fixed and rendered again.
+            if generator.document is not None:
+                sink.store(Output("CV", "step", packs.DOCUMENT_FILE, _json(generator.document)))
+            raise
         sink.store(Output("CV", "step", packs.DOCUMENT_FILE, _json(document)))
         sink.store(Output("CV", "step", packs.TEX_FILE, tex))
         sink.store(Output("CV", "cv", "cv.pdf", pdf))
