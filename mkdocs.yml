@@ -76,7 +76,6 @@ nav:
   - How it works:
       - Architecture: architecture.md
       - The CV pipeline: cv-pipeline.md
-      - A run, end to end: clipboard-flow.md
   - Using it:
       - The client: https://github.com/gcontini/ats-strike-client/blob/main/doc/client.md
       - Running the two halves apart: deployment.md

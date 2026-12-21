@@ -90,8 +90,8 @@ url    = "http://localhost:8080/v1"
 ./cv clipboard --out ~/applications
 ```
 
-Copy a job posting to your clipboard; ats-strike checks it, shows you the
-analysis, and on confirmation writes the CV into
+Copy a job posting to your clipboard; ats-strike checks and analyses it, asks
+you when the analysis is unsure whether to apply, and writes the CV into
 `~/applications/CV/<day>/<Company>_<Title>/`. `watch` and `submit` work the
 same way against files instead of the clipboard. Add a second server section
 and `--server_ver v11 --server_ver v05` writes one CV with each, side by side,

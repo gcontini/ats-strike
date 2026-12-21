@@ -7,7 +7,7 @@ flowchart TB
     subgraph your["your machine"]
         CLI["<b>cv</b> (client)<br/>single executable"]
         FILES["one folder per server:<br/>candidate_*.json/.md<br/>resume.tex.jinja · prompts · images · cache/"]
-        OUT["CV/ · discarded/ · error/ · working/<br/>applications.xlsx"]
+        OUT["incoming/ · analyzed/ · approved/<br/>CV/ · discarded/ · error/<br/>applications.xlsx"]
         FILES --> CLI
         CLI --> OUT
     end

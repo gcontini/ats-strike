@@ -19,7 +19,6 @@ both sides import and neither owns.
 |---|---|
 | Understand how the pieces fit | [Architecture](architecture.md) |
 | Know how a CV is actually written | [The CV pipeline](cv-pipeline.md) |
-| Follow one real run call by call | [A run, end to end](clipboard-flow.md) |
 | Use the client | [The client](https://github.com/gcontini/ats-strike-client/blob/main/doc/client.md), in ats-strike-client |
 | Call the server yourself | [The HTTP API](protocol.md) |
 | Build or deploy the server | [Building the server](build-server.md) |
