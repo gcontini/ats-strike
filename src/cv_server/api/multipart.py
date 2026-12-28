@@ -1,4 +1,4 @@
-"""Reading a request: the same three parts on every route, checked before any work.
+"""Reading a request: the same three parts on every POST, checked before any work.
 
 =========== ================ ============================================
 Part        Kind             Holds
@@ -8,9 +8,12 @@ Part        Kind             Holds
 ``settings`` form field      a JSON object, forwarded untouched
 =========== ================ ============================================
 
+The two calls that make a CV take one form field more, ``pipeline``: the name
+of the one that makes it (:func:`~.deps.get_pipeline`).
+
 A file's part name is its path, relative, with ``/``. What the files mean is
-the pipeline's business; this module only makes sure they are what a request
-may carry.
+not this module's business; it only makes sure they are what a request may
+carry.
 """
 
 from __future__ import annotations
@@ -27,10 +30,11 @@ from .errors import BadPart, PartTooLarge
 #: folder plus a job folder is a few dozen; this is far above that.
 MAX_FILES = 200
 
-#: The three parts, as every route declares them.
+#: The parts, as the routes declare them.
 PACK = File([], description="Every file of the server folder; its file name is its path")
 JOB = File([], description="The posting as this server sees it: job_description.txt, analysis.json, ...")
 SETTINGS = Form(None, description="JSON object: the server folder's [settings], untouched")
+PIPELINE = Form(None, description="Required: the pipeline that makes the CV, by name")
 
 
 @dataclass(frozen=True)
@@ -91,4 +95,4 @@ async def read_request(
     )
 
 
-__all__ = ["PipelineRequest", "read_request", "MAX_FILES", "PACK", "JOB", "SETTINGS"]
+__all__ = ["PipelineRequest", "read_request", "MAX_FILES", "PACK", "JOB", "SETTINGS", "PIPELINE"]

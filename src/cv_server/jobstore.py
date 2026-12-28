@@ -1,8 +1,7 @@
 """Where a CV session lives: a directory of events, one file each.
 
-One directory per session under ``ATS_WORK_DIR``, named by its id, in a
-directory per pipeline (the server makes one :class:`JobStore` per pipeline,
-rooted at ``ATS_WORK_DIR/<pipeline>``)::
+One directory per session under ``ATS_WORK_DIR``, named by its id, whichever
+pipeline runs it::
 
     <root>/<request_id>/events/
         000001.json   {"type": "status", "data": {...}}
@@ -146,21 +145,12 @@ class JobStore:
     def all(self) -> List[JobDir]:
         """Every session under the root.
 
-        The root may be the system temp directory, so a directory only counts
-        when it is named like a request id *and* holds an events directory —
-        and one we cannot even look inside (a shared ``/tmp`` holds other
-        processes' directories) is provably not one of ours.
+        The root may be the system temp directory, which holds other
+        processes' directories: one is a session only when it is named like a
+        request id *and* holds an event.
         """
-        found = []
-        for path in self.root.glob("*"):
-            if not SAFE_ID.match(path.name):
-                continue
-            try:
-                if (path / EVENTS).is_dir():
-                    found.append(JobDir(path))
-            except OSError:
-                continue
-        return found
+        jobs = [JobDir(path) for path in self.root.glob("*") if SAFE_ID.match(path.name)]
+        return [job for job in jobs if job.started]
 
     def prune(self, older_than: float) -> Tuple[int, int]:
         """Delete every session whose last event is ``older_than`` seconds old

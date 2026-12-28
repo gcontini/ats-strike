@@ -3,7 +3,7 @@
 import httpx
 import openai
 import pytest
-from pipeline_v1.schemas import JDAnalysis, JDDetection
+from shared.schemas import JDAnalysis, JDDetection
 
 from pipeline_v1.cv_review import ReplaceInDuties
 from common.errors import ModelOutputError

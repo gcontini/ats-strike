@@ -16,12 +16,14 @@ async def healthz(request: Request) -> dict:
 
     Unauthenticated on purpose: a platform health check has no token, and
     nothing here is a secret — model names and whether LaTeX is installed.
-    Every pipeline served reports: its models as ``<pipeline>.<role>``.
+    Models are named ``<pipeline>.<role>``, or ``shared.<role>`` for the calls no
+    pipeline owns.
     """
     state = get_state(request)
-    infos = {name: pipeline.info() for name, pipeline in state.pipelines.items()}
-    models = {f"{name}.{role}": model for name, info in infos.items() for role, model in info["models"].items()}
-    pdflatex = all(info["pdflatex"] for info in infos.values())
+    owners = {name: pipeline.info()["models"] for name, pipeline in state.pipelines.items()}
+    owners["shared"] = state.shared.models()
+    models = {f"{owner}.{role}": model for owner, roles in owners.items() for role, model in roles.items()}
+    pdflatex = state.pdflatex()
     from importlib.metadata import version
 
     try:

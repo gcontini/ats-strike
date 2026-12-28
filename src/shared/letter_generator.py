@@ -18,7 +18,7 @@ from common.observability import stage
 
 from .parsing import strip_fences
 
-logger = logging.getLogger("pipeline_v1.letter")
+logger = logging.getLogger("shared.letter")
 
 #: The letter must read as a letter: bounds catch a stub and a runaway alike.
 MIN_WORDS = 180

@@ -16,23 +16,22 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Optional
+from typing import Any, Mapping, Optional
 
 from common.models import ModelSelector
 from common.observability import stage
 
-from .bundle import CandidateInputs
-from .defaults import read_text_default
+from .defaults import DEFAULTS
 from .schemas import JDAnalysis, JDDetection
 
-logger = logging.getLogger("pipeline_v1.jd")
+logger = logging.getLogger("shared.jd")
 
 #: The contract with the model for :meth:`JDValidator.analyze`, shipped as
-#: ``resources/sys_prompt_analysis.txt`` alongside the CV/letter prompts.
-JD_SYSTEM_PROMPT = read_text_default("sys_prompt_analysis.txt")
+#: ``resources/shared/sys_prompt_analysis.txt`` alongside the letter's prompt.
+JD_SYSTEM_PROMPT = DEFAULTS.text("sys_prompt_analysis.txt")
 
-#: The detection prompt, shipped as ``resources/sys_prompt_jd_detect.txt``.
-DETECT_PROMPT = read_text_default("sys_prompt_jd_detect.txt")
+#: The detection prompt, shipped as ``resources/shared/sys_prompt_jd_detect.txt``.
+DETECT_PROMPT = DEFAULTS.text("sys_prompt_jd_detect.txt")
 
 
 class JDValidator:
@@ -65,20 +64,22 @@ class JDValidator:
     def analyze(
         self,
         job_description: str,
-        candidate: CandidateInputs,
+        profile: Mapping[str, Any],
+        preferences: str,
         system_prompt: Optional[str] = None,
     ) -> JDAnalysis:
         """Compare a job description against the profile and extract key facts.
 
+        ``preferences`` is what the candidate wants from a job, scored too.
         ``system_prompt`` replaces the shipped one for this call; ``None``
         keeps it.
         """
         content = (
             "CANDIDATE_PROFILE:\n"
-            f"{json.dumps(dict(candidate.profile), indent=2)}\n\n"
+            f"{json.dumps(dict(profile), indent=2)}\n\n"
             "--------------------------------------------\n"
             "CANDIDATE_PREFERENCES:\n"
-            f"{candidate.preferences}\n\n"
+            f"{preferences}\n\n"
             "--------------------------------------------\n"
             "JOB_DESCRIPTION:\n"
             f"{job_description}\n"

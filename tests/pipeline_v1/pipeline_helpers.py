@@ -14,6 +14,7 @@ import httpx
 
 from common.models import ModelConfig, ModelSelector, ModelSpec
 from pipeline_v1.facade import MODEL_ROLES
+from shared.service import MODEL_ROLES as SHARED_ROLES
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 EXAMPLE_CANDIDATE = REPO_ROOT / "examples" / "candidate"
@@ -110,11 +111,11 @@ class FakeLLM(ModelSelector):
     Only the transport is replaced, so everything the server relies on —
     request assembly, structured output, retries, usage — is the production
     code path. Role ``r`` calls model ``fake-r``; ``llm[r]`` is its
-    :class:`FakeRole`. ``roles`` are the roles built (v1's by default; v2's
-    tests pass theirs), and ``specs`` sets a role's ``ModelSpec`` fields.
+    :class:`FakeRole`. ``roles`` are the roles built (v1's and the shared
+    calls' by default; v2's tests pass theirs), and ``specs`` sets a role's ``ModelSpec`` fields.
     """
 
-    def __init__(self, *, roles: Iterable[str] = MODEL_ROLES, **specs: dict) -> None:
+    def __init__(self, *, roles: Iterable[str] = (*SHARED_ROLES, *MODEL_ROLES), **specs: dict) -> None:
         self.roles = {role: FakeRole() for role in roles}
         config = ModelConfig(
             provider={"api_key_env": "ATS_FAKE_KEY", "base_url": "http://fake.invalid/v1"},

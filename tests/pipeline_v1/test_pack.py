@@ -30,7 +30,6 @@ def test_every_prompt_field_of_the_bundle_has_its_file():
         "sys_prompt_validation_body",
         "sys_prompt_validation_duties",
         "sys_prompt_highlight",
-        "sys_prompt_letter",
     }
 
 
@@ -58,12 +57,12 @@ def test_only_top_level_images_are_assets():
 
 
 def test_a_bom_is_stripped():
-    assert pack.bundle_overrides({"sys_prompt_letter.txt": "﻿HI".encode()})["sys_prompt_letter"] == "HI"
+    assert pack.bundle_overrides({"sys_prompt_cv_body.txt": "﻿HI".encode()})["sys_prompt_cv_body"] == "HI"
 
 
 def test_a_prompt_that_is_not_utf8_is_a_bad_part():
-    with pytest.raises(BadPartError, match="sys_prompt_letter.txt"):
-        pack.bundle_overrides({"sys_prompt_letter.txt": b"\xff\xfe\x00"})
+    with pytest.raises(BadPartError, match="sys_prompt_cv_body.txt"):
+        pack.bundle_overrides({"sys_prompt_cv_body.txt": b"\xff\xfe\x00"})
 
 
 def test_the_cache_and_unknown_files_are_ignored():
@@ -72,29 +71,13 @@ def test_the_cache_and_unknown_files_are_ignored():
     assert overrides["images"] == {}
 
 
-def test_the_analysis_prompt_has_a_file_of_its_own():
-    assert pack.analysis_prompt({"sys_prompt_analysis.txt": b"SCORE"}) == "SCORE"
-    assert pack.analysis_prompt({}) is None
-
-
-def test_the_profile_is_always_needed():
-    with pytest.raises(MissingPartError, match="candidate_profile.json"):
-        pack.candidate({})
-
-
-def test_the_data_and_the_preferences_only_when_asked():
-    bare = pack.candidate({"candidate_profile.json": PROFILE})
-    assert (bare.profile, bare.data, bare.preferences) == ({"skills": ["Go"]}, {}, "")
-    with pytest.raises(MissingPartError, match="candidate_data.json"):
-        pack.candidate({"candidate_profile.json": PROFILE}, data=True)
-    with pytest.raises(MissingPartError, match="candidate_preferences.md"):
-        pack.candidate({"candidate_profile.json": PROFILE}, preferences=True)
-    full = pack.candidate(
-        {"candidate_profile.json": PROFILE, "candidate_data.json": DATA, "candidate_preferences.md": b"Remote only"},
-        data=True,
-        preferences=True,
-    )
-    assert (full.data["name"], full.preferences) == ("Jordan Rivera", "Remote only")
+@pytest.mark.parametrize("missing", ["candidate_profile.json", "candidate_data.json"])
+def test_the_profile_and_the_data_are_needed(missing):
+    files = {"candidate_profile.json": PROFILE, "candidate_data.json": DATA}
+    candidate = pack.candidate(files)
+    assert (candidate.profile, candidate.data) == ({"skills": ["Go"]}, {"name": "Jordan Rivera"})
+    with pytest.raises(MissingPartError, match=missing):
+        pack.candidate({name: blob for name, blob in files.items() if name != missing})
 
 
 @pytest.mark.parametrize(
@@ -108,7 +91,7 @@ def test_the_data_and_the_preferences_only_when_asked():
 )
 def test_a_profile_that_is_not_a_json_object_is_a_bad_part(blob, why):
     with pytest.raises(BadPartError, match=why):
-        pack.candidate({"candidate_profile.json": blob})
+        pack.candidate({"candidate_profile.json": blob, "candidate_data.json": DATA})
 
 
 # --- the settings -------------------------------------------------------------
@@ -123,44 +106,7 @@ def test_pages_must_be_a_positive_integer(pages):
         pack.page_limit({"pages": pages})
 
 
-def test_each_call_takes_only_its_own_roles():
-    settings = {"extra_body": {"cv": {"top_p": 0.9}, "analysis": {"temperature": 0}, "nobody": {"x": 1}}}
-    assert pack.extra_bodies(settings, pack.CV_ROLES) == {"cv": {"top_p": 0.9}}
-    assert pack.extra_bodies(settings, pack.ANALYSIS_ROLES) == {"analysis": {"temperature": 0}}
-    assert pack.extra_bodies({}, pack.CV_ROLES) == {}
-
-
-def test_unknown_settings_are_ignored():
-    assert pack.extra_bodies({"temperature": 2, "mix": {}}, pack.CV_ROLES) == {}
-
-
-@pytest.mark.parametrize(
-    "settings",
-    [
-        {"extra_body": [0.9]},
-        {"extra_body": {"highlight": "hot"}},
-    ],
-)
-def test_an_extra_body_that_is_not_an_object_is_a_bad_part(settings):
-    with pytest.raises(BadPartError, match="extra_body"):
-        pack.extra_bodies(settings, pack.CV_ROLES)
-
-
 # --- the job ------------------------------------------------------------------
-def test_the_posting_is_needed():
-    with pytest.raises(MissingPartError, match="job_description.txt"):
-        pack.jd_text({})
-
-
-def test_an_undecodable_byte_in_the_posting_is_replaced():
-    assert pack.jd_text({"job_description.txt": b"caf\xe9"}) == "caf�"
-
-
-def test_the_analysis_is_optional():
-    assert pack.job_analysis({}) is None
-    assert pack.job_analysis({"analysis.json": b'{"job_title": "CTO"}'}) == {"job_title": "CTO"}
-
-
 @pytest.mark.parametrize(
     "names, action",
     [
@@ -177,9 +123,9 @@ def test_what_a_cv_request_does_is_decided_by_the_job(names, action):
 
 def test_the_highlight_prompt_is_v1s_own_and_a_pack_replaces_it():
     from pipeline_v1.bundle import default_bundle
-    from pipeline_v1.defaults import packaged_dir
+    from pipeline_v1.defaults import DEFAULTS
 
     shipped = default_bundle().sys_prompt_highlight
-    assert shipped == (packaged_dir() / "sys_prompt_highlight.txt").read_text(encoding="utf-8")
+    assert shipped == (DEFAULTS.packaged_dir() / "sys_prompt_highlight.txt").read_text(encoding="utf-8")
     files = {"sys_prompt_highlight.txt": b"bold less"}
     assert default_bundle().with_overrides(**pack.bundle_overrides(files)).sys_prompt_highlight == "bold less"

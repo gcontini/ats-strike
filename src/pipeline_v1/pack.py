@@ -2,7 +2,7 @@
 
 A request is three things: the **pack** (every file of a client's server
 folder, by relative path), the **job** (the posting as this server sees it:
-``job_description.txt``, ``analysis.json``, and what an earlier run stored) and the
+``job_description.txt`` and what an earlier run stored) and the
 **settings** (a JSON object, forwarded untouched by the client). Nothing else
 in the pipeline knows file names; nothing here calls a model or writes a file.
 
@@ -16,9 +16,9 @@ from __future__ import annotations
 
 from dataclasses import fields
 from pathlib import PurePosixPath
-from typing import Any, Dict, Iterable, Mapping, Optional
+from typing import Any, Dict, Mapping, Optional
 
-from common.errors import BadPartError, MissingPartError
+from common.errors import BadPartError
 from common.files import Files, json_file, text_file
 
 from .bundle import CandidateInputs, ResourceBundle
@@ -26,8 +26,6 @@ from .defaults import TEMPLATE_FILE
 
 PROFILE_FILE = "candidate_profile.json"
 DATA_FILE = "candidate_data.json"
-PREFERENCES_FILE = "candidate_preferences.md"
-ANALYSIS_PROMPT_FILE = "sys_prompt_analysis.txt"
 
 #: The bundle fields a pack file replaces: ``<field>.txt`` for each prompt,
 #: ``<field>.json`` for each schema.
@@ -35,21 +33,6 @@ PROMPT_FIELDS = tuple(f.name for f in fields(ResourceBundle) if f.name.startswit
 SCHEMA_FIELDS = ("cv_body_schema", "cv_duties_schema")
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg")
 
-#: The model roles each call takes an ``extra_body`` for.
-ANALYSIS_ROLES = ("analysis",)
-LETTER_ROLES = ("letter",)
-CV_ROLES = (
-    "jd_evaluation",
-    "profile_scoring",
-    "format_selection",
-    "cv",
-    "duties",
-    "validation",
-    "highlight",
-)
-
-JD_FILE = "job_description.txt"
-JOB_ANALYSIS_FILE = "analysis.json"
 DOCUMENT_FILE = "cv.json"
 TEX_FILE = "cv.tex"
 
@@ -67,18 +50,10 @@ def bundle_overrides(pack: Files) -> Dict[str, Any]:
     return overrides
 
 
-def analysis_prompt(pack: Files) -> Optional[str]:
-    """The analysis prompt override, if the pack has one."""
-    return text_file(pack, ANALYSIS_PROMPT_FILE)
-
-
-def candidate(pack: Files, *, data: bool = False, preferences: bool = False) -> CandidateInputs:
-    """The personal inputs: the profile always, the data and the preferences
-    when the call needs them."""
+def candidate(pack: Files) -> CandidateInputs:
+    """The personal inputs: the profile and the data."""
     return CandidateInputs(
-        profile=json_file(pack, PROFILE_FILE, required=True),
-        preferences=text_file(pack, PREFERENCES_FILE, required=True) if preferences else "",
-        data=json_file(pack, DATA_FILE, required=True) if data else {},
+        profile=json_file(pack, PROFILE_FILE, required=True), data=json_file(pack, DATA_FILE, required=True)
     )
 
 
@@ -93,38 +68,7 @@ def page_limit(settings: Mapping[str, Any]) -> Optional[int]:
     return pages
 
 
-def extra_bodies(settings: Mapping[str, Any], roles: Iterable[str]) -> Dict[str, Dict[str, Any]]:
-    """``extra_body``, keeping only ``roles``: each a JSON object that replaces
-    the role's request settings (see :meth:`ModelSelector.with_extra_body`)."""
-    bodies = settings.get("extra_body")
-    if bodies is None:
-        return {}
-    if not isinstance(bodies, dict):
-        raise BadPartError("setting 'extra_body' must be an object of role -> object")
-    taken: Dict[str, Dict[str, Any]] = {}
-    for role in roles:
-        if role not in bodies:
-            continue
-        if not isinstance(bodies[role], dict):
-            raise BadPartError(f"setting 'extra_body.{role}' must be an object")
-        taken[role] = bodies[role]
-    return taken
-
-
 # --- the job ------------------------------------------------------------------
-def jd_text(job: Files) -> str:
-    """The posting, decoded; an undecodable byte becomes U+FFFD."""
-    blob = job.get(JD_FILE)
-    if blob is None:
-        raise MissingPartError(f"file '{JD_FILE}' is required")
-    return blob.decode("utf-8", errors="replace")
-
-
-def job_analysis(job: Files) -> Optional[Dict[str, Any]]:
-    """The posting's analysis, when the job carries one."""
-    return json_file(job, JOB_ANALYSIS_FILE)
-
-
 def job_action(job: Files) -> str:
     """What a CV request does with this job: the document wins over the tex,
     and either wins over writing."""
@@ -147,18 +91,9 @@ __all__ = [
     "Files",
     "PROMPT_FIELDS",
     "SCHEMA_FIELDS",
-    "ANALYSIS_ROLES",
-    "LETTER_ROLES",
-    "CV_ROLES",
-    "text_file",
-    "json_file",
     "bundle_overrides",
-    "analysis_prompt",
     "candidate",
     "page_limit",
-    "extra_bodies",
-    "jd_text",
-    "job_analysis",
     "job_action",
     "job_document",
     "job_tex",

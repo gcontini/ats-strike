@@ -12,8 +12,9 @@ from __future__ import annotations
 import logging
 from typing import Tuple
 
+from common.errors import PipelineError
+from common.observability import current_run
 from cv_contracts import Envelope
-from pipeline_v1 import PipelineError, current_run
 from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError

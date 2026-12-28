@@ -22,23 +22,23 @@ def secured_client(app_state):
 
 
 def test_without_a_token_configured_the_api_is_open(client):
-    assert client.post("/v1/jd/detect", files=SHORT).status_code == 200
+    assert client.post("/v3/jd/detect", files=SHORT).status_code == 200
 
 
 def test_a_configured_token_is_required(secured_client):
-    response = secured_client.post("/v1/jd/detect", files=SHORT)
+    response = secured_client.post("/v3/jd/detect", files=SHORT)
     assert response.status_code == 401
     assert response.headers["www-authenticate"] == "Bearer"
     assert "unauthorized" in response.json()["error"]
 
 
 def test_the_wrong_token_is_refused(secured_client):
-    response = secured_client.post("/v1/jd/detect", files=SHORT, headers={"Authorization": "Bearer wrong"})
+    response = secured_client.post("/v3/jd/detect", files=SHORT, headers={"Authorization": "Bearer wrong"})
     assert response.status_code == 401
 
 
 def test_the_right_token_gets_through(secured_client):
-    response = secured_client.post("/v1/jd/detect", files=SHORT, headers={"Authorization": "Bearer s3cret"})
+    response = secured_client.post("/v3/jd/detect", files=SHORT, headers={"Authorization": "Bearer s3cret"})
     assert response.status_code == 200
 
 
@@ -50,7 +50,7 @@ def test_health_stays_open_so_a_platform_probe_works(secured_client):
 
 def test_health_says_which_protocol_it_speaks(client, stub):
     data = client.get("/healthz").json()["data"]
-    assert data["protocol"] == 2
+    assert data["protocol"] == 3
     assert (data["status"], data["pdflatex"]) == ("ok", True)
     stub.pdflatex = False
     assert client.get("/healthz").json()["data"]["status"] == "degraded"
@@ -68,9 +68,9 @@ def test_an_id_is_generated_when_the_client_sends_none(client):
     assert len(response.json()["request_id"]) == 12
 
 
-def test_a_provider_failure_is_a_gateway_error_not_a_bug(client, stub):
+def test_a_provider_failure_is_a_gateway_error_not_a_bug(client, shared):
     """The server is fine; the thing behind it is not. That is a 502."""
-    stub.failure = Failing("provider_unreachable", "the model endpoint failed: APIConnectionError")
-    response = client.post("/v1/jd/detect", files=files(job={"job_description.txt": "Job posting. " * 120}))
+    shared.failure = Failing("provider_unreachable", "the model endpoint failed: APIConnectionError")
+    response = client.post("/v3/jd/detect", files=files(job={"job_description.txt": "Job posting. " * 120}))
     assert response.status_code == 502
     assert response.json()["error"] == ("provider_unreachable: the model endpoint failed: APIConnectionError")

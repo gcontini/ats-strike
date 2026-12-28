@@ -5,11 +5,11 @@ Status: draft, 2026-11-12, updated 2026-11-20. The probe of
 repository has the new layout, and v2 is built through the highlight: the store
 (base items, competence tree, reviewed pool) and, per job, allocation,
 selection, polish, highlight and render ([section 3.1](#31-how-a-cv-is-made-now)).
-v2 is served at `/v2`; the 2.0.0 release, a real run and the evaluation remain. This
+v2 is served as `pipeline=v2`; the 2.0.0 release, a real run and the evaluation remain. This
 replaces the draft of 2026-11-10, which compiled the profile into facts and still
 wrote every CV with a model;
 [section 12](#12-alternatives-considered) says what was kept from it. v2 is a second
-pipeline on the same server, served at `/v2` beside v1 (`/v1`, described in
+pipeline on the same server, `pipeline=v2` beside v1 (`pipeline=v1`, described in
 [doc/cv-pipeline.md](cv-pipeline.md)), which stays.
 
 ## Summary
@@ -93,7 +93,7 @@ flowchart TD
     TREE --> POOL["<b>pool</b><br/>bullets on a ladder, groups,<br/>skill phrases, summary frames"]
     POOL --> REV["<b>review</b><br/>code checks, a pool review, the candidate"]
     REV --> STORE(["the store<br/>in the client's cache, editable"])
-    STORE --> START(["POST /v2/cv<br/>JD + profile + store + mix"])
+    STORE --> START(["POST /v3/cv, pipeline=v2<br/>JD + profile + store + mix"])
     START --> ALLOC["<b>allocate</b><br/>the job's requirements onto the tree"]
     ALLOC --> SEL["select<br/>(code) content and length"]
     SEL --> FIT{"over the page limit?"}
@@ -591,7 +591,7 @@ and in a render.
 
 ## 7. What v2 does without
 
-v1 stays, served at `/v1`. v2 has none of v1's:
+v1 stays, as `pipeline=v1`. v2 has none of v1's:
 
 - **`profile_scoring`** and the `|3-80,7-40` score suffixes.
 - **`format_selection`** and the formats.
@@ -607,8 +607,8 @@ v1 stays, served at `/v1`. v2 has none of v1's:
   functions of values. The store arrives with the request.
 - **One server, several pipelines.** v1 and v2 are packages side by side in
   one project (`src/pipeline_v1`, `src/pipeline_v2`), each with its own
-  resources and model roles, each served under its own path behind the same
-  facade. What both use sits in `src/common`: the model layer, logging, errors,
+  resources and model roles, each implementing `common.pipeline.Pipeline` and
+  picked by the `pipeline` field of a request. What both use sits in `src/common`: the model layer, logging, errors,
   the LaTeX renderer and the highlighter. v2 imports nothing
   from v1. The 0.5 line keeps its own server.
 - **No hidden global state.** The mix and the page geometry are arguments.
@@ -686,7 +686,7 @@ Then the build, one sub-plan each:
 | Skill tree | S2 | done: the market list in code (the test set's copies left out), the shape and attach prompts, leaf status in code (proven, weak, ghost), two term lists per node, ghost leaves, the held-out test |
 | Bullet writing | S3 | done: role summary first, ladder, wordings, up to three group views per long story, what each piece leans on and its check, compact lines, skill phrases on strong leaves, summary frames with checks |
 | Bullet review | S4 | done: one model review per experience against the profile, with an interview defendability test; an edit may not add printed lines, and a bullet it shortens moves to the rung it fills; every load puts each ladder bullet on the rung its text fills |
-| Shared server | H | done: each pipeline under its own path, and the client's server URL names it; a `common` package with the model layer, the renderer, the review and the highlighter. The 0.5 line stays on its own server |
+| Shared server | H | done: each pipeline under its own path, and the client's server URL names it (since protocol 3, one path, `/v3`, and a `pipeline` field); a `common` package with the model layer, the renderer, the review and the highlighter. The 0.5 line stays on its own server |
 | Job reading | S5 | done: one call places the job's requirements on the tree (v1's job evaluation prompt plus placement); keywords are the literal terms; ten dev jobs share 81% of their points with the earlier check's runs, 80% of importance lands on proven skills, none nowhere |
 | Content choice | S6 | done: code picks the slots for the page; on ten dev jobs every plan fills the page and shows every job; the human score is the share of career years told |
 | Page layout | S7 | done: the v2 template with a compact form, a document built from the plan, render and fit; the line model recalibrated; ten dev CVs fit two pages at the first render |

@@ -23,7 +23,7 @@ way.
 flowchart TB
     subgraph s1["stage 1 — build (uv:python3.12-bookworm-slim)"]
         L1["pyproject.toml · uv.lock<br/>+ the contracts' pyproject"] --> L2["uv sync --frozen --no-dev<br/>--no-install-project<br/>--no-install-local"]
-        L2 --> L3["src · resources/v1 · v2"]
+        L2 --> L3["src · resources/v1 · v2 · shared"]
         L3 --> L4["uv sync --frozen --no-dev --no-editable<br/>→ /app/.venv"]
     end
     subgraph s2["stage 2 — runtime (python:3.12-slim-bookworm)"]
@@ -112,10 +112,14 @@ every role at startup and does not start without those two. Pipeline 2.0's
 `compile` role (the store, once per profile) and `varnish` role (the CV's finishing calls) use `4`, so the
 server needs `MODEL_API_KEY4` / `MODEL_BASE_URL4` as well.
 
-Per-role overrides need no rebuild either — `ATS_V1_<ROLE>_<FIELD>` or
-`ATS_V2_<ROLE>_<FIELD>`, for any key of a role, for v1's `DETECT`, `ANALYSIS`, `LETTER`, `JD_EVALUATION`,
-`PROFILE_SCORING`, `FORMAT_SELECTION`, `CV` (the body), `DUTIES` (the experiences), `VALIDATION` and `HIGHLIGHT`,
-and pipeline 2.0's (`ATS_V2_…`) `COMPILE`, `REVIEW`, `ALLOCATE`, `VARNISH` and `HIGHLIGHT`:
+Per-role overrides need no rebuild either, for any key of a role:
+
+- `ATS_V1_<ROLE>_<FIELD>` for `JD_EVALUATION`, `PROFILE_SCORING`,
+  `FORMAT_SELECTION`, `CV` (the body), `DUTIES` (the experiences), `VALIDATION`
+  and `HIGHLIGHT`;
+- `ATS_V2_<ROLE>_<FIELD>` for `COMPILE`, `REVIEW`, `ALLOCATE`, `VARNISH`,
+  `HEADLINE` and `HIGHLIGHT`;
+- `ATS_SHARED_<ROLE>_<FIELD>` for `DETECT`, `ANALYSIS` and `LETTER`.
 
 ```bash
 ATS_V1_CV_MODEL=qwen-max
@@ -126,8 +130,8 @@ ATS_V1_CV_API=responses           # chat_completions | responses
 ATS_V1_CV_MODEL_PROVIDER=deepseek # standard | deepseek
 ATS_V1_CV_EXTRA_BODY={"thinking_budget": 4000}   # JSON; replaces the whole table
 ATS_V1_CV_USE_ALTERNATE_PROVIDER=2  # MODEL_API_KEY2 / MODEL_BASE_URL2
-ATS_V1_LETTER_TEMPERATURE=        # empty sends no temperature (OpenAI's reasoning models reject one)
-ATS_V1_LETTER_EXTRA_BODY={}       # no enable_search, for an endpoint without DashScope's
+ATS_SHARED_LETTER_TEMPERATURE=    # empty sends no temperature (OpenAI's reasoning models reject one)
+ATS_SHARED_LETTER_EXTRA_BODY={}   # no enable_search, for an endpoint without DashScope's
 ```
 
 Nothing checks a combination against what the endpoint supports: what a role
@@ -144,7 +148,7 @@ declares is what is sent. The comments in `models.toml` list the known traps.
 | `WEB_CONCURRENCY` | `1` | uvicorn worker processes. **Keep it at 1** per work root |
 | `ATS_KEEPALIVE` | `75` | uvicorn keep-alive timeout, seconds |
 | `ATS_API_TOKEN` | unset | Bearer token clients must send. **Unset means no auth** |
-| `ATS_RESOURCES` | baked in | Directory of replacement prompts / template / `models.toml`, one sub-folder per pipeline (`v1/`) |
+| `ATS_RESOURCES` | baked in | Directory of replacement prompts / template / `models.toml`, in the sub-folders `v1/` and `shared/` |
 | `ATS_WORK_DIR` | system temp | Where CV sessions are kept, one directory of events each. Scratch space is always local temp |
 | `ATS_SESSION_TTL_DAYS` | `1` | Days a session nobody acknowledged is kept after its last event |
 | `ATS_MAX_CONCURRENT_JOBS` | `10` | Requests in flight; the rest get `429` |
@@ -158,7 +162,9 @@ declares is what is sent. The comments in `models.toml` list the known traps.
 The prompts and `resume.tex.jinja` ship inside the image. To change them
 permanently, mount a directory with your versions and set `ATS_RESOURCES` to
 it; v1 reads its files from its `v1/` sub-folder, laid out as `resources/v1`
-(`my-resources/v1/sys_prompt_cv_body.txt`, `my-resources/v1/models.toml`, …).
+(`my-resources/v1/sys_prompt_cv_body.txt`, `my-resources/v1/models.toml`, …),
+and detect, analysis and letter read theirs from `shared/`, laid out as
+`resources/shared`.
 Anything missing there falls back to the built-in copy; the highlight prompt
 is shared by every pipeline and is not read from there. To change them for one
 request, send them in the pack — that is what the client does with every file
@@ -202,7 +208,7 @@ That is the one thing to plan around.
   per-process, and a starting process ends every session that has not ended
   with a `503` — right for its own orphans, wrong for a sibling's live jobs.
 - **A CV's stream lasts as long as its job.** Every other call returns in
-  seconds; only `/v1/cv/render` waits on a compile. A platform request timeout
+  seconds; only `/v3/cv/render` waits on a compile. A platform request timeout
   has to outlast the longest job;
   the client reconnects after a cut, but some platforms restart the instance
   on a timeout.
@@ -217,7 +223,7 @@ That is the one thing to plan around.
 
 ### Sandboxing
 
-A request may supply the LaTeX template, and `/v1/cv/render` accepts a whole
+A request may supply the LaTeX template, and `/v3/cv/render` accepts a whole
 `.tex`. That is arbitrary LaTeX, so every compile runs with shell escape
 disabled (`-no-shell-escape`, `shell_escape=f`), reads and writes confined to
 the scratch directory (`openin_any=p`, `openout_any=p`), no stdin to block on,

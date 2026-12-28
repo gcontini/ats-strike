@@ -2,7 +2,7 @@
 
 Assembled in one place: logging, the request context, the shared state, the
 routers and the single exception handler. Everything expensive happens once in
-the lifespan — the pipeline, with its model clients and its defaults — because
+the lifespan — the pipelines, with their model clients and their defaults — because
 a request must not pay for startup.
 """
 
@@ -14,13 +14,14 @@ from typing import Optional
 from uuid import uuid4
 
 from cv_contracts import Failure
-from pipeline_v1 import PipelineError, Run, configure_logging, use_run
+from common.errors import PipelineError
+from common.observability import Run, configure_logging, use_run
 from fastapi import Depends, FastAPI
 from pydantic import ValidationError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from ..jobstore import SAFE_ID
-from .deps import PIPELINES, AppState, require_token
+from .deps import AppState, require_token
 from .errors import ApiError, handle_exception
 from .routers import cv, health, jd, letter
 from .settings import Settings
@@ -28,7 +29,10 @@ from .settings import Settings
 logger = logging.getLogger("cv_server.api")
 
 #: The logger roots whose lines reach stdout and the request's run.
-LOGGER_ROOTS = ("common", "pipeline_v1", "pipeline_v2", "cv_server")
+LOGGER_ROOTS = ("common", "shared", "pipeline_v1", "pipeline_v2", "cv_server")
+
+#: Where every route but ``/healthz`` is, whatever the pipeline.
+PREFIX = "/v3"
 
 
 class RequestContextMiddleware:
@@ -85,7 +89,7 @@ def create_app(settings: Optional[Settings] = None, state: Optional[AppState] = 
             "  \U0001f680 ats-strike-server ready (jobs<=%d, auth %s, pdflatex %s)",
             settings.max_concurrent_jobs,
             "on" if settings.api_token else "off",
-            "yes" if app.state.cv.pipelines["v1"].info()["pdflatex"] else "NO",
+            "yes" if app.state.cv.pdflatex() else "NO",
         )
         yield
 
@@ -111,11 +115,9 @@ def create_app(settings: Optional[Settings] = None, state: Optional[AppState] = 
     app.add_exception_handler(Exception, handle_exception)
 
     app.include_router(health.router, tags=["health"])
-    # The same routers once per pipeline: the path's first segment names it.
     guarded = [Depends(require_token)]
-    for name in state.pipelines if state else PIPELINES:
-        for router, tag in ((cv.router, "cv"), (jd.router, "jd"), (letter.router, "letter")):
-            app.include_router(router, prefix=f"/{name}", tags=[tag], dependencies=guarded)
+    for router, tag in ((cv.router, "cv"), (jd.router, "jd"), (letter.router, "letter")):
+        app.include_router(router, prefix=PREFIX, tags=[tag], dependencies=guarded)
     return app
 
 
@@ -129,7 +131,7 @@ def _fail_orphans(state: AppState) -> None:
     instance per work root: the semaphore and the workers are per-process, so
     a second one would declare a live job dead.
     """
-    for job in (job for name in state.pipelines for job in state.jobs(name).all()):
+    for job in state.jobs.all():
         if not job.running:
             continue
         job.append(

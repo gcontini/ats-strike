@@ -15,13 +15,6 @@ base_url = "https://provider.example/v1"
 [defaults]
 max_output_tokens = 8000
 
-[models.v1_detect]
-model = "detect-1"
-[models.v1_analysis]
-model = "analysis-1"
-temperature = 0.1
-[models.v1_letter]
-model = "letter-1"
 [models.v1_jd_evaluation]
 model = "jd-evaluation-1"
 [models.v1_profile_scoring]
@@ -34,6 +27,7 @@ structured_output = "json_schema"
 extra_body = { thinking_budget = 6000 }
 [models.v1_duties]
 model = "duties-1"
+temperature = 0.1
 [models.v1_validation]
 model = "validation-1"
 use_alternate_provider = 2
@@ -54,8 +48,8 @@ def load(tmp_path):
 def test_parses_every_role_with_its_defaults(load):
     config = load()
     assert tuple(config.models) == MODEL_ROLES
-    detect = config.models["detect"]
-    assert (detect.model_provider, detect.api, detect.structured_output, detect.thinking) == (
+    first = config.models["jd_evaluation"]
+    assert (first.model_provider, first.api, first.structured_output, first.thinking) == (
         "standard",
         "chat_completions",
         "json_mode",
@@ -76,13 +70,13 @@ def test_env_overrides_any_key_with_its_type(load, monkeypatch):
 
 
 def test_an_empty_env_value_drops_the_key(load, monkeypatch):
-    monkeypatch.setenv("ATS_V1_ANALYSIS_TEMPERATURE", "")
-    assert load().models["analysis"].temperature is None
+    monkeypatch.setenv("ATS_V1_DUTIES_TEMPERATURE", "")
+    assert load().models["duties"].temperature is None
 
 
 def test_a_key_nothing_reads_is_rejected(load):
     with pytest.raises(ValidationError, match="web_search"):
-        load(TOML.replace('model = "letter-1"', 'model = "letter-1"\nweb_search = true'))
+        load(TOML.replace('model = "duties-1"', 'model = "duties-1"\nweb_search = true'))
 
 
 def test_provider_one_prefers_the_env_url_over_the_literal(load, monkeypatch):

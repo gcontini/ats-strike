@@ -10,10 +10,12 @@ path dependency:
 src/contracts/     cv_contracts  — pydantic models + envelope + the free JD guess
 src/cv_server/     cv_server     — stateless FastAPI service: the protocol
 src/pipeline_v1/   pipeline_v1   — the CV pipeline: its steps, prompts and validation
-src/common/        common        — what the pipelines share: models, observability, renderer
-src/pipeline_v2/   pipeline_v2   — CV pipeline 2.0, being built beside v1
+src/pipeline_v2/   pipeline_v2   — CV pipeline 2.0, beside v1
+src/shared/        shared        — what is in no pipeline: detect, analysis, letter
+src/common/        common        — what they are built on: the Pipeline interface, models, observability, renderer
 resources/v1/                    — the pipeline's prompts, schemas, template, models.toml
 resources/v2/                    — pipeline 2.0's prompts, template and models.toml
+resources/shared/                — the prompts and models.toml of detect, analysis, letter
 ```
 
 The client (`cv_client`, the thing you run: clipboard/watch/submit/render) is
@@ -46,7 +48,7 @@ global state); this file is the file map and the day-to-day commands.
   payload: `status` `CVStatus`, `artifact` `CVArtifact` (a step's result as
   JSON), `log` `LogEntry`, `usage` `ModelCall`, `result` `CVResult`, `error`
   `CVFailure`), `TERMINAL_EVENTS`, `TokenUsage` (the run's total),
-  `CVSession` (what `POST /v1/cv` answers), `Cleanup`.
+  `CVSession` (what `POST /v3/cv` answers), `Cleanup`.
 - `guess.py` — `static_jd_guess(text) -> bool`, the free structural check
   (length band, no binary) both sides can run before paying for anything.
 
@@ -56,7 +58,7 @@ job's session is the only thing kept
   (filtered: for a CV it names the session's directory) and sets the run
   contextvar, and the startup sweep that ends with an `error` event every
   session a dead process left running.
-- `api/deps.py` — `AppState`, `envelope_for()`/`envelope_of()`, `claim_slot()`,
+- `api/deps.py` — `PIPELINES` (name → class), `AppState`, `get_pipeline()`, `envelope_for()`/`envelope_of()`, `claim_slot()`,
   `execute()` (the blocking endpoints: semaphore + threadpool hop + a local
   scratch dir; they keep nothing).
 - `api/jobs.py` — the CV worker thread: re-establishes the `Run`, appends a
@@ -66,9 +68,10 @@ job's session is the only thing kept
   `events/<n>.json`, each written once and never changed (so the root can be a
   bucket mounted as a folder); pruned by age, never while running.
 - `api/routers/{health,jd,cv,letter}.py` — one router per resource. `cv.py`:
-  `POST /v1/cv` (start, or reattach to the session the id already has),
-  `GET /v1/cv/{id}/events` (SSE, `Last-Event-ID`), `DELETE /v1/cv/{id}`
-  (acknowledge), `DELETE /v1/cv?all` (reset), `POST /v1/cv/render`.
+  `POST /v3/cv` (start, or reattach to the session the id already has),
+  `GET /v3/cv/{id}/events` (SSE, `Last-Event-ID`), `DELETE /v3/cv/{id}`
+  (acknowledge), `DELETE /v3/cv?all` (reset), `POST /v3/cv/render`. The two
+  POSTs take the `pipeline` form field.
 - `api/errors.py` — maps `PipelineError`/`ValidationError`/`openai.APIError`
   to a status and an `ok:false` envelope; never echoes the provider body.
 
@@ -85,19 +88,24 @@ job's session is the only thing kept
 - `cv_review.py` — the validation loop: the model reports each
   violation as a `replace_in_body`/`replace_in_duties` tool call (schemas
   only), the code applies it and asks again, up to 5 rounds per document.
-- `jd_validator.py`, `letter_generator.py` — the other two
-  LLM pipelines; same shape as `cv_generator.py`.
 - `bundle.py` — `ResourceBundle` (impersonal: prompts, the writer's two
   schemas, template, image assets keyed by file name — built once at startup,
-  `with_overrides()` per request) vs. `CandidateInputs` (personal: profile,
-  preferences and candidate data — always per-request, never cached). Only
+  `with_overrides()` per request) vs. `CandidateInputs` (personal: profile
+  and candidate data — always per-request, never cached). Only
   the template reads the candidate data; no model is shown it.
 
+**`src/shared/`, `resources/shared/`** — `SharedService`: what is the same
+whatever the pipeline; no HTTP
+- `jd_validator.py`, `letter_generator.py` — the posting check and analysis,
+  and the cover letter.
+
 **`src/common/`** — what every pipeline is built on; no HTTP, imports no pipeline
+- `pipeline.py` — `Pipeline`, the abstract class each pipeline implements:
+  `build`, `info`, `cv`, `render`.
 - `models/` — `ModelSelector`: one LangChain chat model per role
-  (v1's `detect`/`analysis`/`letter` and the six CV steps; v2's `compile`,
-  `review`, `allocate`, `varnish` and `highlight`; tables `[models.v1_<role>]` / `[models.v2_<role>]`, env `ATS_V1_…` / `ATS_V2_…`) from the `models.toml` a pipeline passes in
-  (`resources/v1/`, `resources/v2/`), built by the role's `model_provider`
+  (`shared`'s `detect`/`analysis`/`letter`; v1's six CV steps; v2's `compile`,
+  `review`, `allocate`, `varnish` and `highlight`; tables `[models.shared_<role>]` / `[models.v1_<role>]` / `[models.v2_<role>]`, env `ATS_SHARED_…` / `ATS_V1_…` / `ATS_V2_…`) from the `models.toml` it is passed
+  (`resources/shared/`, `resources/v1/`, `resources/v2/`), built by the role's `model_provider`
   (`standard.py` on `ChatOpenAI`, `deepseek.py` on `ChatDeepSeek`), and two
   methods: `call_llm(role, type, system_prompt, messages)`, which returns a
   pydantic model, `bool`, `str` or a JSON `list`/`dict`, and
@@ -122,14 +130,14 @@ job's session is the only thing kept
 - `errors.py`, `parsing.py` — the failures a pipeline raises (each with a
   kind and a stage), and a rejected reply logged short.
 
-**`src/pipeline_v2/`, `resources/v2/`** — CV pipeline 2.0, being built beside
+**`src/pipeline_v2/`, `resources/v2/`** — CV pipeline 2.0, beside
 v1 and taking only `common`: a store compiled once per profile (items,
 competence tree, pool and its review) and, per job description, the
 allocation of its requirements on the tree, the selection of what the
 CV shows (code only), the varnish (picks, headline and sentence, the job's
-missing terms in), the highlight (`common`'s, fed v2's inputs) and its render to two pages, with its own prompts, template and `models.toml`. Served at `/v2` (`pipeline_v2.Pipeline`); the store travels as `CACHE` items in the client's `cache/`.
+missing terms in), the highlight (`common`'s, fed v2's inputs) and its render to two pages, with its own prompts, template and `models.toml`. `pipeline=v2` (`pipeline_v2.PipelineV2`); the store travels as `CACHE` items in the client's `cache/`.
 
-**`resources/v1/`** — the impersonal defaults baked into the image: four
+**`resources/v1/`** — v1's impersonal defaults baked into the image: its
 prompts, `resume.tex.jinja`, `models.toml`, a blank `candidate_signature.png`
 (the one image the stock template includes; a request's own images are merged
 over the defaults by file name).
@@ -158,12 +166,12 @@ Packaged as `pipeline_v1.resources` (see `pyproject.toml`) so
   template reads, put it in `candidate_data.json` and it flows through
   untouched. It is `{**what the model wrote, **your candidate_data}`, so your
   own data wins a collision and the model can never replace a real contact
-  detail. The client stores it and posts it back to `/v1/cv/render` without
+  detail. The client stores it and posts it back to `/v3/cv/render` without
   parsing a field of it.
-- **`POST /v1/cv` starts a session and takes `candidate_data`.** It answers
+- **`POST /v3/cv` starts a session and takes `candidate_data`.** It answers
   `202` with `{reattached}`; the session id is the client's `X-Request-Id`
-  (SHA-256 of the posting), so the same posting finds its session again
-  instead of paying twice. `GET /v1/cv/{id}/events` streams it; the client
+  (SHA-256 of the pipeline's name and the posting), so the same posting finds
+  its session again instead of paying twice. `GET /v3/cv/{id}/events` streams it; the client
   stores the CV and only then `DELETE`s it (409 while running). The job runs
   in a detached thread that appends events. `candidate_data` is there because
   the render counts the CV's pages to trim it — no model is shown it.
@@ -191,13 +199,12 @@ Packaged as `pipeline_v1.resources` (see `pyproject.toml`) so
 - LLM access via LangChain, to any OpenAI-compatible endpoint — one provider, one API key
   (`MODEL_API_KEY`/`MODEL_BASE_URL`; see `.env.example`), declared once in
   the `[provider]` table of
-  each pipeline's `models.toml` (`resources/v1/`, `resources/v2/`). A role with `use_alternate_provider = N`
+  each `models.toml` (`resources/shared/`, `resources/v1/`, `resources/v2/`). A role with `use_alternate_provider = N`
   (N ≥ 2) calls provider N instead (`MODEL_API_KEY<N>`/`MODEL_BASE_URL<N>`).
-  The roles
-  (`detect`/`analysis`/`letter` and the six CV steps) each declare only
+  The roles each declare only
   model name and generation settings; provider-specific fields go in
   `extra_body`, sent as given, and nothing checks them. Any key can be
-  overridden per role via `ATS_<ROLE>_<FIELD>` env vars (an empty value
+  overridden per role via `ATS_<V1|V2|SHARED>_<ROLE>_<FIELD>` env vars (an empty value
   drops the key; `EXTRA_BODY` is JSON).
 - `%`-style lazy logging args, never f-strings inside `logger.*` — sanitized
   LaTeX can reach a log line and a literal `%` would break the formatter.

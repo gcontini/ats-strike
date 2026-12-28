@@ -1,9 +1,10 @@
 """Fixtures shared by the server tests.
 
 The server is the protocol and nothing else, so it is tested against a
-:class:`StubPipeline` that records what it was handed and answers with canned
-values: no key, no network, no model, no LaTeX. The real pipeline is tested
-in ``tests/pipeline_v1``, and server, pipeline and client together in the
+:class:`StubPipeline` and a :class:`StubShared` that record what they were
+handed and answer with canned values: no key, no network, no model, no LaTeX.
+The real ones are tested in ``tests/pipeline_v1``, ``tests/pipeline_v2`` and
+``tests/shared``, and server, pipeline and client together in the
 ats-integration-tests repository's ``tests/test_integration.py``.
 """
 
@@ -16,7 +17,7 @@ import pytest
 from cv_server.api.deps import AppState
 from cv_server.api.settings import Settings
 
-from server_helpers import StubPipeline
+from server_helpers import StubPipeline, StubShared
 
 
 @pytest.fixture
@@ -25,11 +26,17 @@ def stub() -> StubPipeline:
 
 
 @pytest.fixture
-def app_state(stub, tmp_path) -> AppState:
+def shared() -> StubShared:
+    return StubShared()
+
+
+@pytest.fixture
+def app_state(stub, shared, tmp_path) -> AppState:
     settings = Settings(work_root=tmp_path)
     return AppState(
         settings=settings,
         pipelines={"v1": stub},
+        shared=shared,
         job_slots=BoundedSemaphore(settings.max_concurrent_jobs),
     )
 

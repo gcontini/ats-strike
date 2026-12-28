@@ -2,10 +2,10 @@
 
 A library, as v1 is: it takes its inputs in memory and returns its outputs; no HTTP, no
 contracts, and no configuration read except at build time. It is built on :mod:`common` (the
-models, the observability, the errors) and imports nothing from ``pipeline_v1``. Served at
-``/v2``.
+models, the observability, the errors) and imports nothing from ``pipeline_v1``. Served as
+``pipeline=v2``.
 
-- ``facade`` — :class:`Pipeline`, the only thing a server calls: the store completed from the
+- ``facade`` — :class:`PipelineV2`, the only thing a server calls: the store completed from the
   pack's ``cache/``, then the CV for one job; and a render of an edited CV.
 - ``store`` — the items' shapes and the checks the compile runs on them.
 - ``items`` — :class:`ItemCompiler`: the profile's experiences cut into base items and stories.
@@ -47,7 +47,7 @@ A server imports from here and never from a submodule.
 """
 
 from .allocate import Allocation, Allocator, points
-from .facade import ROLES, Pipeline, resources_dir
+from .facade import ROLES, PipelineV2, resources_dir
 from .items import ItemCompiler
 from .pool import PoolWriter
 from .pool_review import PoolReviewer
@@ -65,7 +65,7 @@ __all__ = [
     "ItemCompiler",
     "Items",
     "Market",
-    "Pipeline",
+    "PipelineV2",
     "Plan",
     "Pool",
     "PoolReviewer",

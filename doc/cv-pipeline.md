@@ -1,6 +1,6 @@
 # The CV pipeline
 
-What `POST /v1/cv` does with the minutes it takes: six steps, each on a model
+What `POST /v3/cv` does with `pipeline=v1` and the minutes it takes: six steps, each on a model
 of its own, then a render that trims the CV until it fits. The method is the
 one adapticv-ai worked out.
 
@@ -14,7 +14,7 @@ compile and the page count).
 
 ```mermaid
 flowchart TD
-    START(["POST /v1/cv accepted<br/>202 + request_id"]) --> JD["<b>jd_evaluation</b><br/>the JD's key points, each with an importance"]
+    START(["POST /v3/cv accepted<br/>202 + request_id"]) --> JD["<b>jd_evaluation</b><br/>the JD's key points, each with an importance"]
     JD -->|"Send, one per list"| SC["<b>profile_scoring</b><br/>one list of the profile against the key points"]
     SC --> MS["the scores into the profile<br/>text|3-80,7-40"]
     MS --> FS["<b>format_selection</b><br/>a format, the experiences, their duty caps"]
@@ -181,7 +181,7 @@ The `result` event's `cv` is `{document, tex, pdf_base64}`.
 `document` is one flat object: what the models wrote, without the scores,
 with your `candidate_data` merged **over the top**. It has no schema of its
 own — what the template reads from it is between you and the template. Store
-it, edit it, and post it back to `POST /v1/cv/render`, which costs one LaTeX
+it, edit it, and post it back to `POST /v3/cv/render`, which costs one LaTeX
 compile and no model call.
 
 ## Rendering
@@ -197,9 +197,12 @@ file name the part carried, because `\includegraphics` resolves relative to
 it. One `pdflatex` pass, not two: the shipped template has no `\ref`,
 `\label` or `\tableofcontents`, so a second pass would change nothing.
 
-## The other three pipelines
+## The three shared calls
 
-None has a loop. Each runs on its own model: `detect`, `analysis` and `letter`.
+They are in no pipeline: they live in `src/shared/`, with their prompts and
+models in `resources/shared/`, and are the same whichever pipeline writes the
+CV. None has a loop. Each runs on its own model: `detect`, `analysis` and
+`letter`.
 
 - **`jd_validator.detect`** — the free structural checks first (length band,
   no binary payload: `static_jd_guess`, shared with the client), and only if
@@ -213,10 +216,9 @@ None has a loop. Each runs on its own model: `detect`, `analysis` and `letter`.
 
 ## Files and settings
 
-What the 1.x pipeline reads from a [protocol](protocol.md) request: the
-pack files and the `settings` keys. Anything it does not name is ignored,
-`cache/` included. A 0.5 server reads its own set (see the `fix-0.5.x` branch's
-[CV pipeline page](https://github.com/gcontini/ats-strike/blob/fix-0.5.x/doc/cv-pipeline.md#files-and-settings)).
+What v1 and the shared calls read from a [protocol](protocol.md) request: the
+pack files and the `settings` keys. Anything not named here is ignored,
+`cache/` included.
 
 | Pack file | Becomes |
 |---|---|

@@ -3,13 +3,16 @@
 #   src/contracts/      the wire format server and client agree on (pydantic
 #                       only): the ats-strike-contract repository, as a git
 #                       submodule, installed as a path dependency
-#   src/common/         what the pipelines share: the models, observability,
-#                       errors, the highlighter, the validation loop, the renderer
+#   src/common/         what the rest is built on: the Pipeline interface, the
+#                       models, observability, errors, the highlighter, the renderer
+#   src/shared/         the calls that are the same whatever the pipeline: the JD
+#                       check, the JD analysis, the cover letter; no HTTP
 #   src/pipeline_v1/    everything that makes a CV: LLM calls + pdflatex; no HTTP
 #   src/pipeline_v2/    CV pipeline 2.0, beside v1: a store compiled once per
 #                       profile, a CV per job from it; a library on common
 #   src/cv_server/      the HTTP API in front of the pipelines, deployed as a
-#                       container; one set of routes per pipeline (/v1/..., /v2/...)
+#                       container; one set of routes (/v3/...) for every pipeline
+#   resources/shared/   the shared calls' prompts and models
 #   resources/v1/       the pipeline's prompts, schemas, template and models
 #   resources/v2/       pipeline 2.0's prompts, template, market list and models
 #   resources/docker/   the image's scripts and vendored fonts, compose.yaml
@@ -17,8 +20,8 @@
 # The client is the ats-strike-client repository, and the tests that run the
 # two together are ats-integration-tests.
 #
-# Dependency direction is one-way: contracts <- server -> pipeline_v1,
-# pipeline_v2 -> common. The pipelines import none of the others;
+# Dependency direction is one-way: contracts <- server -> shared, pipeline_v1,
+# pipeline_v2 -> common. Those three import none of the others;
 # tests/test_architecture.py enforces it.
 #
 #     uv sync                 install the server and the contracts into .venv
@@ -68,14 +71,16 @@ ats-strike-contracts = { path = "src/contracts", editable = true }
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
-# resources/v1 and resources/v2 live outside src/, so each
+# resources/shared, resources/v1 and resources/v2 live outside src/, so each
 # needs its own package-dir entry and an explicit packages list (packages.find
 # only scans "where").
 [tool.setuptools]
-package-dir = { "" = "src", "pipeline_v1.resources" = "resources/v1", "pipeline_v2.resources" = "resources/v2" }
+package-dir = { "" = "src", "shared.resources" = "resources/shared", "pipeline_v1.resources" = "resources/v1", "pipeline_v2.resources" = "resources/v2" }
 packages = [
     "common",
     "common.models",
+    "shared",
+    "shared.resources",
     "pipeline_v1",
     "pipeline_v1.resources",
     "pipeline_v2",
@@ -86,6 +91,7 @@ packages = [
 ]
 
 [tool.setuptools.package-data]
+"shared.resources" = ["*.txt", "*.toml"]
 "pipeline_v1.resources" = ["*.txt", "*.json", "*.toml", "*.jinja", "*.png"]
 "pipeline_v2.resources" = ["*.txt", "*.json", "*.toml", "*.jinja", "*.png"]
 
@@ -114,4 +120,4 @@ markers = ["latex: needs a pdflatex binary on PATH"]
 # Scoped to the src/ packages, so coverage is measured on library code only —
 # no test file ever counts towards its own coverage.
 [tool.coverage.run]
-source = ["src/contracts/src", "src/common", "src/pipeline_v1", "src/pipeline_v2", "src/cv_server"]
+source = ["src/contracts/src", "src/common", "src/shared", "src/pipeline_v1", "src/pipeline_v2", "src/cv_server"]

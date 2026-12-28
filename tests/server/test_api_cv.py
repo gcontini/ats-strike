@@ -1,6 +1,6 @@
 """The CV endpoints end to end over HTTP, with a stand-in pipeline.
 
-``POST /v1/cv`` answers before the work is done, so almost nothing here
+``POST /v3/cv`` answers before the work is done, so almost nothing here
 asserts on its response: it starts a job, and the test follows the job's
 session to its last event. The stub answers at once, so a job may well be
 finished before the stream opens — which is fine, because the session is
@@ -25,6 +25,7 @@ from cv_server.api.app import create_app
 
 from server_helpers import (
     POSTING,
+    V1,
     Failing,
     a_job,
     files,
@@ -60,7 +61,7 @@ def test_the_job_is_accepted_not_waited_for(client, stub):
     """202 and an id: the only thing the caller gets up front is the handle."""
     gate = hold(stub)
     try:
-        response = client.post("/v1/cv", files=a_job())
+        response = client.post("/v3/cv", files=a_job(), data=V1)
         assert response.status_code == 202
         assert response.json()["data"] == {"reattached": False}
         assert response.headers["x-request-id"] == response.json()["request_id"]
@@ -74,7 +75,7 @@ def test_a_job_in_flight_is_a_session_that_has_started(client, stub, app_state):
     gate = hold(stub)
     try:
         request_id = start_cv(client)
-        events = app_state.jobs("v1").open(request_id).events()
+        events = app_state.jobs.open(request_id).events()
         assert events == [(1, "status", {"status": "started", "detail": ""})]
     finally:
         gate.set()
@@ -94,12 +95,12 @@ def test_following_leaves_nothing_behind(client, stub, app_state):
         read_events(client, request_id)
 
     assert stub.calls[0][-1] is True, "the job had a scratch directory"
-    assert [p.name for p in app_state.jobs("v1").root.iterdir()] == [request_id]
-    assert [p.name for p in (app_state.jobs("v1").root / request_id).iterdir()] == ["events"]
+    assert [p.name for p in app_state.jobs.root.iterdir()] == [request_id]
+    assert [p.name for p in (app_state.jobs.root / request_id).iterdir()] == ["events"]
 
 
 def test_a_bad_request_starts_no_session(client, stub, app_state):
-    response = client.post("/v1/cv", files=a_job(), data={"settings": "[1]"})
+    response = client.post("/v3/cv", files=a_job(), data={**V1, "settings": "[1]"})
     assert response.status_code == 400
     assert stub.calls == []
     assert list(app_state.settings.work_root.iterdir()) == []
@@ -163,7 +164,7 @@ def test_the_slot_comes_back_when_the_job_ends(client, app_state):
 
 
 def test_an_unknown_session_is_a_404(client):
-    for response in (client.get("/v1/cv/never-happened/events"), client.delete("/v1/cv/never-happened")):
+    for response in (client.get("/v3/cv/never-happened/events"), client.delete("/v3/cv/never-happened")):
         assert response.status_code == 404
         assert "unknown_request" in response.json()["error"]
 
@@ -172,7 +173,7 @@ def test_an_unknown_session_is_a_404(client):
 def test_the_same_id_again_replays_the_session_and_starts_nothing(client, stub):
     first = read_events(client, start_cv(client, request_id="posting-1"))
 
-    again = client.post("/v1/cv", files=a_job(), headers={"X-Request-Id": "posting-1"})
+    again = client.post("/v3/cv", files=a_job(), data=V1, headers={"X-Request-Id": "posting-1"})
     assert again.status_code == 202
     assert again.json()["data"] == {"reattached": True}
     assert read_events(client, "posting-1") == first
@@ -183,7 +184,7 @@ def test_a_job_still_running_is_joined_not_restarted(client, stub):
     gate = hold(stub)
     try:
         start_cv(client, request_id="posting-2")
-        again = client.post("/v1/cv", files=a_job(), headers={"X-Request-Id": "posting-2"})
+        again = client.post("/v3/cv", files=a_job(), data=V1, headers={"X-Request-Id": "posting-2"})
         assert again.json()["data"] == {"reattached": True}
     finally:
         gate.set()
@@ -220,12 +221,12 @@ def test_a_quiet_stream_says_it_is_still_there(client, stub, monkeypatch):
 def test_acknowledging_deletes_the_session_and_frees_the_id(client, stub):
     read_events(client, start_cv(client, request_id="posting-3"))
 
-    response = client.delete("/v1/cv/posting-3")
+    response = client.delete("/v3/cv/posting-3")
     assert response.status_code == 200
     assert response.json() == {"request_id": "posting-3", "ok": True}
-    assert client.get("/v1/cv/posting-3/events").status_code == 404
+    assert client.get("/v3/cv/posting-3/events").status_code == 404
 
-    again = client.post("/v1/cv", files=a_job(), headers={"X-Request-Id": "posting-3"})
+    again = client.post("/v3/cv", files=a_job(), data=V1, headers={"X-Request-Id": "posting-3"})
     assert again.json()["data"] == {"reattached": False}
     assert done_of(read_events(client, "posting-3"))
     assert len(stub.calls) == 2
@@ -237,7 +238,7 @@ def test_a_running_session_cannot_be_acknowledged(client, stub):
     gate = hold(stub)
     try:
         request_id = start_cv(client)
-        response = client.delete(f"/v1/cv/{request_id}")
+        response = client.delete(f"/v3/cv/{request_id}")
         assert response.status_code == 409
         assert "still running" in response.json()["error"]
     finally:
@@ -251,17 +252,17 @@ def test_a_reset_deletes_every_session_but_a_running_one(client, stub, app_state
     gate = hold(stub)
     try:
         start_cv(client, request_id="busy")
-        response = client.delete("/v1/cv?all")
+        response = client.delete("/v3/cv?all")
         assert response.status_code == 200
         assert response.json()["data"] == {"deleted": 2, "running": 1}
-        assert [p.name for p in app_state.jobs("v1").root.iterdir()] == ["busy"]
+        assert [p.name for p in app_state.jobs.root.iterdir()] == ["busy"]
     finally:
         gate.set()
     read_events(client, "busy")
 
 
 def test_a_reset_has_to_be_asked_for(client):
-    response = client.delete("/v1/cv")
+    response = client.delete("/v3/cv")
     assert response.status_code == 400
     assert "?all" in response.json()["error"]
 
@@ -270,10 +271,10 @@ def test_an_expired_session_is_not_replayed(client, app_state):
     """Older than the TTL, it is pruned before the lookup: a new job starts."""
     read_events(client, start_cv(client, request_id="old-posting"))
     day_and_more = time.time() - 86400 * app_state.settings.session_ttl_days - 60
-    for path in (app_state.jobs("v1").root / "old-posting" / "events").iterdir():
+    for path in (app_state.jobs.root / "old-posting" / "events").iterdir():
         os.utime(path, (day_and_more, day_and_more))
 
-    again = client.post("/v1/cv", files=a_job(), headers={"X-Request-Id": "old-posting"})
+    again = client.post("/v3/cv", files=a_job(), data=V1, headers={"X-Request-Id": "old-posting"})
     assert again.json()["data"] == {"reattached": False}
     read_events(client, "old-posting")
 
@@ -281,7 +282,7 @@ def test_an_expired_session_is_not_replayed(client, app_state):
 def test_a_job_a_previous_process_left_running_ends_with_an_error(app_state):
     """A fresh process owns no workers, so the session is closed for it — a
     client following it stops waiting."""
-    job = app_state.jobs("v1").create("orphan")
+    job = app_state.jobs.create("orphan")
     job.append("status", Status(status="validation").model_dump(mode="json"))
 
     with TestClient(create_app(state=app_state)) as fresh:
@@ -291,9 +292,21 @@ def test_a_job_a_previous_process_left_running_ends_with_an_error(app_state):
     assert "restarted" in failure.error
 
 
+def test_what_is_not_a_session_under_the_work_root_is_left_alone(app_state):
+    """The root may be /tmp: another program's directory is neither closed at
+    startup nor deleted by a reset, even one that has an events/ of its own."""
+    theirs = app_state.settings.work_root / "otherapp" / "events" / "data.bin"
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text("theirs")
+
+    with TestClient(create_app(state=app_state)) as fresh:
+        assert fresh.delete("/v3/cv?all").json()["data"] == {"deleted": 0, "running": 0}
+    assert [p.name for p in theirs.parent.iterdir()] == ["data.bin"]
+
+
 def test_a_request_id_cannot_name_a_directory_of_its_own_choosing(client, app_state):
     """The id is a path component, so anything that is not one is replaced."""
-    response = client.post("/v1/cv", files=a_job(), headers={"X-Request-Id": "../../evil"})
+    response = client.post("/v3/cv", files=a_job(), data=V1, headers={"X-Request-Id": "../../evil"})
     assert response.json()["request_id"] != "../../evil"
     assert not (app_state.settings.work_root.parent / "evil").exists()
     read_events(client, response.json()["request_id"])
@@ -330,14 +343,14 @@ def test_a_failed_job_ends_with_the_cause_after_its_total(client, stub, failure,
     lines = logs(of_type(events, "store"))
     assert "Σ 1 model call(s)" in lines[-1]
     assert events[-2][1] == "store"
-    said = "unhandled error on POST /v1/cv" if status == 500 else f"-> {status}"
+    said = "unhandled error on POST /v3/cv v1" if status == 500 else f"-> {status}"
     assert any(said in line for line in lines), "the failure is in the log too"
 
 
 def test_a_full_server_says_429_rather_than_queueing(client, app_state):
     taken = [app_state.job_slots.acquire(blocking=False) for _ in range(app_state.settings.max_concurrent_jobs)]
     try:
-        response = client.post("/v1/cv", files=a_job())
+        response = client.post("/v3/cv", files=a_job(), data=V1)
     finally:
         for _ in [t for t in taken if t]:
             app_state.job_slots.release()
@@ -348,7 +361,7 @@ def test_a_full_server_says_429_rather_than_queueing(client, app_state):
 # --- rendering ---------------------------------------------------------------
 def test_render_returns_what_to_store(client, stub):
     parts = files(pack={"resume.tex.jinja": "x"}, job={"cv.json": b"{}"})
-    data = client.post("/v1/cv/render", files=parts).json()["data"]
+    data = client.post("/v3/cv/render", files=parts, data=V1).json()["data"]
     outputs = [StoreItem.model_validate(item) for item in data["items"] if item["type"] != "log"]
     assert [(o.type, o.name) for o in outputs] == [("step", "cv.json"), ("cv", "cv.pdf")]
     assert outputs[1].content() == b"%PDF-1.7 \x00\xff"
@@ -356,7 +369,7 @@ def test_render_returns_what_to_store(client, stub):
 
 
 def test_a_render_logs_but_adds_up_nothing_when_no_model_was_called(client):
-    items = client.post("/v1/cv/render", files=files(job={"cv.tex": "x"})).json()["data"]["items"]
+    items = client.post("/v3/cv/render", files=files(job={"cv.tex": "x"}), data=V1).json()["data"]["items"]
     lines = logs(items)
     assert any("rendered" in line for line in lines)
     assert not any("Σ" in line for line in lines)
@@ -364,7 +377,7 @@ def test_a_render_logs_but_adds_up_nothing_when_no_model_was_called(client):
 
 def test_a_render_keeps_nothing(client, app_state):
     """Only a CV job has a session; a render's scratch space is gone with it."""
-    client.post("/v1/cv/render", files=files(job={"cv.json": b"{}"}))
+    client.post("/v3/cv/render", files=files(job={"cv.json": b"{}"}), data=V1)
     assert list(app_state.settings.work_root.iterdir()) == []
 
 
@@ -373,13 +386,13 @@ def test_a_broken_template_is_422_with_the_tex_log_in_the_reply(client, stub):
     failure = Failing("latex_compile", "pdflatex failed", stage="compile")
     failure.log_tail = "! Undefined control sequence."
     stub.failure = failure
-    response = client.post("/v1/cv/render", files=files(job={"cv.json": b"{}"}))
+    response = client.post("/v3/cv/render", files=files(job={"cv.json": b"{}"}), data=V1)
     assert response.status_code == 422
     assert response.json()["error"] == ("latex_compile [compile]: pdflatex failed\n! Undefined control sequence.")
 
 
 def test_render_takes_its_parts_like_every_route(client, stub):
-    response = client.post("/v1/cv/render", files=files(job={"../cv.json": b"{}"}))
+    response = client.post("/v3/cv/render", files=files(job={"../cv.json": b"{}"}), data=V1)
     assert response.status_code == 400
     assert stub.calls == []
     assert json.loads(response.text)["ok"] is False

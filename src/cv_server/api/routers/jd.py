@@ -1,5 +1,4 @@
-"""Reading job descriptions: the cheap gate and the full analysis. v1's pipeline does both, under
-every prefix (:func:`~..deps.get_text_pipeline`)."""
+"""Reading job descriptions: the cheap gate and the full analysis. No pipeline is involved."""
 
 from __future__ import annotations
 
@@ -9,7 +8,7 @@ from typing import List, Optional
 from cv_contracts import Analysed, Detection, Envelope, static_jd_guess
 from fastapi import APIRouter, Request, UploadFile
 
-from ..deps import envelope_of, execute, get_state, get_text_pipeline
+from ..deps import envelope_of, execute, get_state
 from ..errors import MissingPart
 from ..multipart import JOB, PACK, SETTINGS, read_request
 
@@ -31,7 +30,7 @@ async def detect_jd(
     records whether the model was asked at all (it is not, when the structural
     checks already say no — that is the point of having them).
     """
-    state, pipeline = get_state(request), get_text_pipeline(request)
+    state = get_state(request)
     parts = await read_request(pack, job, settings, max_bytes=state.settings.max_part_bytes)
     if "job_description.txt" not in parts.job:
         raise MissingPart("job file 'job_description.txt' is required")
@@ -41,7 +40,7 @@ async def detect_jd(
         logger.info("  ✗ not a job description (%d chars, no model call)", len(text))
         return envelope_of(Detection(is_job_description=False))
 
-    verdict, _ = await execute(state, lambda sink: pipeline.detect(text))
+    verdict, _ = await execute(state, lambda sink: state.shared.detect(text))
     return envelope_of(Detection(is_job_description=verdict))
 
 
@@ -53,11 +52,11 @@ async def analyze_jd(
     settings: Optional[str] = SETTINGS,
 ) -> dict:
     """Score a posting against the profile and extract its facts."""
-    state, pipeline = get_state(request), get_text_pipeline(request)
+    state = get_state(request)
     parts = await read_request(pack, job, settings, max_bytes=state.settings.max_part_bytes)
 
     def analyze(sink) -> dict:
-        return pipeline.analyze(parts.pack, parts.job, parts.settings)
+        return state.shared.analyze(parts.pack, parts.job, parts.settings)
 
     analysis, items = await execute(state, analyze)
     return envelope_of(Analysed(analysis=analysis, items=items))

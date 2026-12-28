@@ -1,4 +1,4 @@
-"""Pipeline 2.0's face: the only thing a server calls.
+"""Pipeline 2.0's face: :class:`PipelineV2`, the only thing a server calls.
 
 As v1's: every call takes the request's files in memory — the **pack** (every file of a client's
 server folder), the **job** (the posting and what an earlier run stored) and the **settings** — and
@@ -46,10 +46,11 @@ from pydantic import BaseModel, ValidationError
 
 from common.cv_renderer import DEFAULT_LATEX_TIMEOUT, CVRenderer
 from common.errors import BadPartError, MissingPartError, provider_errors
-from common.files import Files, json_file, text_file
+from common.files import Files, jd_text, json_file, text_file
 from common.highlight import Highlighter
 from common.models import ModelSelector, Usage, build_selector
 from common.observability import stage
+from common.pipeline import Pipeline
 from common.sink import Output, Sink
 
 from .allocate import Allocator
@@ -75,7 +76,6 @@ PROFILE_FILE = "candidate_profile.json"
 DATA_FILE = "candidate_data.json"
 CACHE = "cache/"
 STORE_FILES = ("items.json", "tree.json", "pool.json")
-JD_FILE = "job_description.txt"
 DOCUMENT_FILE = "cv.json"
 TEX_FILE = "cv.tex"
 TEMPLATE_FILE = "resume.tex.jinja"
@@ -131,14 +131,6 @@ def template(pack: Files, shipped: str) -> str:
     return shipped if override is None else override
 
 
-def jd_text(job: Files) -> str:
-    """The posting, decoded; an undecodable byte becomes U+FFFD."""
-    blob = job.get(JD_FILE)
-    if blob is None:
-        raise MissingPartError(f"file '{JD_FILE}' is required")
-    return blob.decode("utf-8", errors="replace")
-
-
 def job_action(job: Files) -> str:
     """What a CV request does with this job, in the protocol's order: the document wins over the
     tex, and either wins over writing."""
@@ -186,7 +178,7 @@ class _Job:
 
 
 # --- the pipeline ---------------------------------------------------------------------------
-class Pipeline:
+class PipelineV2(Pipeline):
     """The models, the shipped prompts, template and market, and the limits: built once and
     shared by every request — none of it is personal."""
 
@@ -206,7 +198,7 @@ class Pipeline:
         self.assets = {p.name: p.read_bytes() for p in folder.glob("*.png")}
 
     @classmethod
-    def build(cls) -> "Pipeline":
+    def build(cls) -> "PipelineV2":
         """``models.toml`` and the environment, once at startup."""
         return cls(
             llm=build_selector(resources_dir() / "models.toml", "v2", ROLES),
@@ -384,10 +376,7 @@ class Pipeline:
 
 
 __all__ = [
-    "Files",
-    "Output",
-    "Pipeline",
+    "PipelineV2",
     "ROLES",
-    "Sink",
     "resources_dir",
 ]

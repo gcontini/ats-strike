@@ -9,17 +9,23 @@ because breaking it has a cost we have already paid once.
 
 - **One job per class.** If you cannot say what a class does in one sentence
   without "and", split it.
-- **One-way dependencies:** `contracts ← cv_server → pipeline_v1, pipeline_v2 → common`.
-  The pipelines import none of the others, `common` imports no pipeline, and
-  `pipeline_v2` takes only `common`; `tests/test_architecture.py` enforces
-  it. The client is the ats-strike-client repository and meets the server over
-  HTTP only. The contracts package imports nothing but pydantic — it is loaded by a
-  web server and by the client's frozen executable, and has to stay cheap in
-  both.
-- **The pipeline is a library.** Everything under `common`, `pipeline_v1` and
-  `pipeline_v2` takes its inputs in memory and returns its outputs. It reads no
-  configuration, resolves no paths and writes nothing outside the scratch
-  directory it is handed. That is what makes it safe to run per request.
+- **One-way dependencies:**
+  `contracts ← cv_server → shared, pipeline_v1, pipeline_v2 → common`.
+  `shared` and the pipelines never import each other and take only `common`,
+  which imports none of them; `tests/test_architecture.py` enforces it.
+  `common` is the library everything is built on; `shared` is the calls that
+  are the same whatever the pipeline (detect, analysis, letter). The client is
+  the ats-strike-client repository and meets the server over HTTP only. The
+  contracts package imports nothing but pydantic — it is loaded by a web server
+  and by the client's frozen executable, and has to stay cheap in both.
+- **A pipeline only writes CVs**, behind `common.pipeline.Pipeline`. A new one
+  is a package that implements it and a line in `PIPELINES`
+  (`src/cv_server/api/deps.py`).
+- **The pipeline is a library.** Everything under `common`, `shared`,
+  `pipeline_v1` and `pipeline_v2` takes its inputs in memory and returns its
+  outputs. It reads no configuration, resolves no paths and writes nothing
+  outside the scratch directory it is handed. That is what makes it safe to run
+  per request.
 - **No hidden global state.** Configuration is passed in, not imported.
   Anything cached at module level must be immutable and identical for every
   request; anything personal must not be cached at all.

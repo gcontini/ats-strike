@@ -1,20 +1,23 @@
-"""A request's files, read: text decoded, JSON parsed, each failure a kind.
+"""A request's files and settings, read: text decoded, JSON parsed, each failure a kind.
 
 A request carries its files in memory, by relative path. Text is UTF-8 with
 a BOM stripped. A file a call needs and does not find is a
 :class:`MissingPartError`; one that is not UTF-8, not JSON or not a JSON
-object is a :class:`BadPartError`. Each pipeline's own module says which
-files it reads; this one only reads them. Pure functions.
+object is a :class:`BadPartError`. Whoever reads a request says which files
+it needs; this module only reads them. Pure functions.
 """
 
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Iterable, Mapping, Optional
 
 from .errors import BadPartError, MissingPartError
 
 Files = Mapping[str, bytes]
+
+#: The posting, in every job.
+JD_FILE = "job_description.txt"
 
 #: Strip a UTF-8 BOM: Windows editors add one and JSON parsers choke on it.
 _BOM = "﻿"
@@ -51,4 +54,30 @@ def json_file(files: Files, name: str, *, required: bool = False) -> Optional[Di
     return data
 
 
-__all__ = ["Files", "text_file", "json_file"]
+def jd_text(job: Files) -> str:
+    """The posting, decoded; an undecodable byte becomes U+FFFD."""
+    blob = job.get(JD_FILE)
+    if blob is None:
+        raise MissingPartError(f"file '{JD_FILE}' is required")
+    return blob.decode("utf-8", errors="replace")
+
+
+def extra_bodies(settings: Mapping[str, Any], roles: Iterable[str]) -> Dict[str, Dict[str, Any]]:
+    """The settings' ``extra_body``, keeping only ``roles``: each a JSON object that replaces
+    the role's request settings (see :meth:`common.models.ModelSelector.with_extra_body`)."""
+    bodies = settings.get("extra_body")
+    if bodies is None:
+        return {}
+    if not isinstance(bodies, dict):
+        raise BadPartError("setting 'extra_body' must be an object of role -> object")
+    taken: Dict[str, Dict[str, Any]] = {}
+    for role in roles:
+        if role not in bodies:
+            continue
+        if not isinstance(bodies[role], dict):
+            raise BadPartError(f"setting 'extra_body.{role}' must be an object")
+        taken[role] = bodies[role]
+    return taken
+
+
+__all__ = ["Files", "JD_FILE", "text_file", "json_file", "jd_text", "extra_bodies"]

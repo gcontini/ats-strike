@@ -9,35 +9,15 @@ import shutil
 import httpx
 import pytest
 
-from pipeline_v1 import Output, Pipeline, PipelineError, Sink
+from common.errors import PipelineError
+from common.sink import Output, Sink
+from pipeline_v1 import PipelineV1
 from pipeline_v1.cv_generator import ARTIFACTS
 
 from pipeline_helpers import EXAMPLE_CANDIDATE, SAMPLE_BODY, script_cv
 
 needs_latex = pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex not installed")
 STEPS = ["jd_evaluation", "profile_scoring", "format_selection", "cv", "validation", "highlight"]
-LETTER = " ".join(["word"] * 200)
-ANALYSIS = {
-    "match_percentage": 82,
-    "match_rationale": "Strong overlap.",
-    "job_title": "Head of IT",
-    "work_location": "Milan, Italy",
-    "work_mode": "hybrid",
-    "jd_language": "eng",
-    "experience": "sen",
-    "expected_salary": None,
-    "max_salary": -1,
-    "salary_match": None,
-    "hard_skills": ["AWS"],
-    "soft_skills": ["Communication"],
-    "company_name": "Acme Corp",
-    "posting_url": None,
-    "gaps": "No SAP.",
-    "pers_preferences": "Hybrid is fine.",
-    "pers_preference_score": 1.5,
-    "should_apply": "YES",
-    "should_apply_reason": "Strong match.",
-}
 
 
 class Recorder(Sink):
@@ -64,8 +44,8 @@ def example_pack() -> dict:
 
 
 @pytest.fixture
-def pipeline(fake_llm, bundle) -> Pipeline:
-    return Pipeline(llm=fake_llm, bundle=bundle)
+def pipeline(fake_llm, bundle) -> PipelineV1:
+    return PipelineV1(llm=fake_llm, bundle=bundle)
 
 
 def no_model_was_called(fake_llm) -> bool:
@@ -201,52 +181,6 @@ def test_a_render_needs_something_to_render(pipeline, tmp_path):
     assert failure.value.kind == "missing_part"
 
 
-# --- the REST calls -----------------------------------------------------------
-def test_detect_is_the_model_call(pipeline, fake_llm):
-    fake_llm["detect"].replies = ["YES"]
-    assert pipeline.detect("too short for the static check, but it is not asked") is True
-    assert len(fake_llm["detect"].calls) == 1
-
-
-def test_an_analysis_comes_back_as_a_plain_object(pipeline, fake_llm, example_pack):
-    fake_llm["analysis"].replies = [json.dumps(ANALYSIS)]
-    analysis = pipeline.analyze(example_pack, {"job_description.txt": b"SENTINEL"}, {})
-
-    assert analysis == ANALYSIS
-    prompt = fake_llm["analysis"].last_prompt
-    assert "SENTINEL" in prompt
-    assert example_pack["candidate_preferences.md"].decode()[:40] in prompt
-
-
-def test_an_analysis_takes_its_prompt_and_its_extra_body_from_the_request(pipeline, fake_llm, example_pack):
-    fake_llm["analysis"].replies = [json.dumps(ANALYSIS)]
-    pack = {**example_pack, "sys_prompt_analysis.txt": b"SCORE IT STRICTLY"}
-    settings = {"extra_body": {"analysis": {"top_p": 0.5}, "cv": {"top_p": 0.9}}}
-    pipeline.analyze(pack, {"job_description.txt": b"a jd"}, settings)
-
-    sent = fake_llm["analysis"].calls[-1]
-    assert sent["messages"][0]["content"].startswith("SCORE IT STRICTLY")
-    assert sent["top_p"] == 0.5
-
-
-def test_an_analysis_needs_the_preferences(pipeline, example_pack):
-    pack = {k: v for k, v in example_pack.items() if k != "candidate_preferences.md"}
-    with pytest.raises(PipelineError) as failure:
-        pipeline.analyze(pack, {"job_description.txt": b"a jd"}, {})
-    assert failure.value.kind == "missing_part"
-
-
-def test_a_letter_draws_on_the_analysis_and_the_pack_prompt(pipeline, fake_llm, example_pack):
-    fake_llm["letter"].replies = [LETTER]
-    pack = {**example_pack, "sys_prompt_letter.txt": b"WRITE IT SHORT"}
-    job = {"job_description.txt": b"a jd", "analysis.json": json.dumps(ANALYSIS).encode()}
-
-    assert pipeline.letter(pack, job, {}) == LETTER
-    sent = fake_llm["letter"].calls[0]
-    assert sent["messages"][0]["content"] == "WRITE IT SHORT"
-    assert "Acme Corp" in fake_llm["letter"].last_prompt
-
-
 # --- failing ------------------------------------------------------------------
 @pytest.mark.parametrize(
     "error, kind",
@@ -255,11 +189,13 @@ def test_a_letter_draws_on_the_analysis_and_the_pack_prompt(pipeline, fake_llm, 
         (httpx.ReadTimeout("http://provider.invalid is slow"), "provider_timeout"),
     ],
 )
-def test_a_provider_error_leaves_as_a_pipeline_error_without_its_body(pipeline, fake_llm, error, kind):
+def test_a_provider_error_leaves_as_a_pipeline_error_without_its_body(
+    pipeline, fake_llm, example_pack, tmp_path, error, kind
+):
     """LangChain raises its own subclasses: the message names the type, never the body."""
-    fake_llm["detect"].error = error
+    fake_llm["jd_evaluation"].error = error
     with pytest.raises(PipelineError) as failure:
-        pipeline.detect("Job posting. " * 120)
+        pipeline.cv(example_pack, {"job_description.txt": b"x" * 1200}, {}, tmp_path, Recorder())
     assert failure.value.kind == kind
     assert str(failure.value).startswith("the model endpoint failed: ")
     assert "provider.invalid" not in str(failure.value)

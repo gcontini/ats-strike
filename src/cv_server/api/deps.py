@@ -1,7 +1,7 @@
 """What every request needs: the shared state, the token check, a job slot.
 
-The state is built once at startup and never mutated: the pipelines and one
-semaphore. Sharing a pipeline across requests is safe — its chat models are
+The state is built once at startup and never mutated: the pipelines, the calls
+they share and one semaphore. Sharing a pipeline across requests is safe — its chat models are
 built once and its HTTP clients are thread-safe.
 """
 
@@ -13,23 +13,27 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from threading import BoundedSemaphore
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 
+from common.observability import current_run
+from common.pipeline import Pipeline
+from common.sink import Sink
 from cv_contracts import StoreItem
 from fastapi import Header, Request
-from pipeline_v1 import Pipeline, Sink, current_run
-from pipeline_v2 import Pipeline as PipelineV2
+from pipeline_v1 import PipelineV1
+from pipeline_v2 import PipelineV2
+from shared import SharedService
 from starlette.concurrency import run_in_threadpool
 
 from ..jobstore import JobStore
-from .errors import TooManyJobs, Unauthorized
+from .errors import BadPart, TooManyJobs, Unauthorized
 from .items import log_item, output_item, total_item
 from .settings import Settings
 
 logger = logging.getLogger("cv_server.api")
 
-#: The pipelines served, by the first segment of their paths (``/v1/cv``, ``/v2/cv``).
-PIPELINES = {"v1": Pipeline, "v2": PipelineV2}
+#: The pipelines served, by the name a request's ``pipeline`` field gives.
+PIPELINES: Dict[str, Type[Pipeline]] = {"v1": PipelineV1, "v2": PipelineV2}
 
 
 @dataclass
@@ -38,26 +42,31 @@ class AppState:
     job slots and the settings are shared by every pipeline."""
 
     settings: Settings
-    pipelines: Dict[str, Any]
+    pipelines: Dict[str, Pipeline]
+    #: The calls no pipeline owns: detection, analysis, letter.
+    shared: SharedService
     job_slots: BoundedSemaphore
 
-    def jobs(self, pipeline: str) -> JobStore:
-        """One pipeline's CV sessions, under ``<work root>/<pipeline>/``. A value
-        over a path, not shared state. Apart because the client keys a session
-        by the posting alone: the same posting sent to ``/v1`` and ``/v2`` is two
-        jobs, not one to reattach to."""
-        return JobStore(self.settings.work_root / pipeline)
+    @property
+    def jobs(self) -> JobStore:
+        """The CV sessions, whichever pipeline runs them. A value over a path, not shared state."""
+        return JobStore(self.settings.work_root)
+
+    def pdflatex(self) -> bool:
+        """Whether every pipeline can compile a CV."""
+        return all(pipeline.info()["pdflatex"] for pipeline in self.pipelines.values())
 
     @classmethod
     def build(cls, settings: Settings) -> "AppState":
-        pipelines = {name: kind.build() for name, kind in PIPELINES.items()}
-        if not pipelines["v1"].info()["pdflatex"]:
-            logger.warning("  ⚠ pdflatex is not on PATH — every /cv and /cv/render will fail")
-        return cls(
+        state = cls(
             settings=settings,
-            pipelines=pipelines,
+            pipelines={name: kind.build() for name, kind in PIPELINES.items()},
+            shared=SharedService.build(),
             job_slots=BoundedSemaphore(settings.max_concurrent_jobs),
         )
+        if not state.pdflatex():
+            logger.warning("  ⚠ pdflatex is not on PATH — every /cv and /cv/render will fail")
+        return state
 
 
 def get_state(request: Request) -> AppState:
@@ -65,20 +74,12 @@ def get_state(request: Request) -> AppState:
     return request.app.state.cv
 
 
-def get_pipeline(request: Request) -> Any:
-    """The pipeline the path names by its first segment (``/v1/cv`` → ``v1``)."""
-    return get_state(request).pipelines[request.url.path.split("/")[1]]
-
-
-def get_jobs(request: Request) -> JobStore:
-    """The CV sessions of the pipeline the path names."""
-    return get_state(request).jobs(request.url.path.split("/")[1])
-
-
-def get_text_pipeline(request: Request) -> Pipeline:
-    """The pipeline that reads job descriptions and writes letters: v1's under every prefix, since
-    v2 has no job analysis and no letter. One client server entry then works for every command."""
-    return get_state(request).pipelines["v1"]
+def get_pipeline(state: AppState, name: Optional[str]) -> Pipeline:
+    """The pipeline a request's ``pipeline`` field names. There is no default:
+    a CV costs minutes and money, so the one that writes it is asked for."""
+    if name not in state.pipelines:
+        raise BadPart(f"part 'pipeline' must be one of {', '.join(state.pipelines)}; got {name!r}")
+    return state.pipelines[name]
 
 
 def require_token(request: Request, authorization: Optional[str] = Header(None)) -> None:
@@ -164,9 +165,7 @@ __all__ = [
     "AppState",
     "Collected",
     "get_state",
-    "get_jobs",
     "get_pipeline",
-    "get_text_pipeline",
     "require_token",
     "claim_slot",
     "execute",

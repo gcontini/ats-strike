@@ -10,6 +10,7 @@ src/contracts
 !resources/common
 !resources/v1
 !resources/v2
+!resources/shared
 !resources/docker
 
 # Secrets and personal data never enter the build context. The server holds

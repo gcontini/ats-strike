@@ -1,19 +1,21 @@
 """Writing and rendering CVs.
 
-``POST /v1/cv`` is the expensive one — minutes of model calls, then a LaTeX
+``POST /v3/cv`` is the expensive one — minutes of model calls, then a LaTeX
 compile or a few — so it does not wait: it starts the job, answers with its id
-and writes the CV in the background. ``GET /v1/cv/{id}/events`` streams the
+and writes the CV in the background. ``GET /v3/cv/{id}/events`` streams the
 job's session as it grows, from the first event or from any later one, and
-``DELETE /v1/cv/{id}`` is the client saying it has everything.
+``DELETE /v3/cv/{id}`` is the client saying it has everything.
 
 The id is the client's to choose (``X-Request-Id``), and the client derives
-it from the posting, so posting the same job description twice finds the
-session already there instead of paying for a second CV.
+it from the pipeline and the posting, so posting the same job description twice
+finds the session already there instead of paying for a second CV. A session is
+found by its id alone, whichever pipeline runs it.
 
+The form field ``pipeline`` names the pipeline that writes or renders the CV.
 What the job does with the pack, the job and the settings is the pipeline's
 business: this module only reads them (:mod:`..multipart`) and hands them on.
 
-``POST /v1/cv/render`` is the cheap, deterministic half: a document you have
+``POST /v3/cv/render`` is the cheap, deterministic half: a document you have
 edited, or a ``.tex`` you have edited, compiled again for nothing.
 """
 
@@ -23,17 +25,17 @@ import json
 from typing import AsyncIterator, List, Optional
 
 import anyio
+from common.observability import current_run
 from cv_contracts import TERMINAL_EVENTS, Cleanup, CVSession, Envelope, Rendered
-from pipeline_v1 import current_run
 from fastapi import APIRouter, Header, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from ...jobstore import JobDir
 from .. import jobs
-from ..deps import claim_slot, envelope_for, envelope_of, execute, get_jobs, get_pipeline, get_state
+from ..deps import claim_slot, envelope_for, envelope_of, execute, get_pipeline, get_state
 from ..errors import ApiError, JobNotReady, UnknownRequest
-from ..multipart import JOB, PACK, SETTINGS, read_request
+from ..multipart import JOB, PACK, PIPELINE, SETTINGS, read_request
 
 router = APIRouter()
 
@@ -46,19 +48,21 @@ PING_SECONDS = 15.0
 @router.post("/cv", status_code=202, response_model=Envelope[CVSession], response_model_exclude_none=True)
 async def create_cv(
     request: Request,
+    pipeline: Optional[str] = PIPELINE,
     pack: List[UploadFile] = PACK,
     job: List[UploadFile] = JOB,
     settings: Optional[str] = SETTINGS,
 ) -> dict:
     """Start one CV job, or find the one this id already has."""
-    state, pipeline = get_state(request), get_pipeline(request)
+    state = get_state(request)
+    chosen = get_pipeline(state, pipeline)
     parts = await read_request(pack, job, settings, max_bytes=state.settings.max_part_bytes)
 
     def work(scratch, sink) -> str:
-        return pipeline.cv(parts.pack, parts.job, parts.settings, scratch, sink)
+        return chosen.cv(parts.pack, parts.job, parts.settings, scratch, sink)
 
     run = current_run()
-    store = get_jobs(request)
+    store = state.jobs
     # Expired sessions go first, so an old one for this id cannot be found.
     await run_in_threadpool(store.prune, state.settings.session_ttl_days * 86400)
     if await run_in_threadpool(store.open, run.request_id) is not None:
@@ -66,7 +70,7 @@ async def create_cv(
 
     claim_slot(state)
     session = store.create(run.request_id)
-    jobs.start(state, session, run, work, f"POST {request.url.path}")
+    jobs.start(state, session, run, work, f"POST {request.url.path} {pipeline}")
     return envelope_of(CVSession(reattached=False))
 
 
@@ -101,13 +105,13 @@ async def reset(
 ) -> dict:
     """Delete every session whose job is not running."""
     if everything is None:
-        raise ApiError("DELETE /v1/cv deletes every session: say so with ?all")
-    deleted, running = await run_in_threadpool(get_jobs(request).prune, 0)
+        raise ApiError("DELETE /v3/cv deletes every session: say so with ?all")
+    deleted, running = await run_in_threadpool(get_state(request).jobs.prune, 0)
     return envelope_of(Cleanup(deleted=deleted, running=running))
 
 
 def _session(request: Request, request_id: str) -> JobDir:
-    job = get_jobs(request).open(request_id)
+    job = get_state(request).jobs.open(request_id)
     if job is None:
         raise UnknownRequest(
             f"no CV session {request_id} — it was acknowledged, it is older than "
@@ -144,16 +148,18 @@ async def _follow(job: JobDir, after: int) -> AsyncIterator[str]:
 @router.post("/cv/render", response_model=Envelope[Rendered], response_model_exclude_none=True)
 async def render_cv(
     request: Request,
+    pipeline: Optional[str] = PIPELINE,
     pack: List[UploadFile] = PACK,
     job: List[UploadFile] = JOB,
     settings: Optional[str] = SETTINGS,
 ) -> dict:
     """Compile the job's ``cv.json`` (or a hand-edited ``cv.tex``) into a PDF."""
-    state, pipeline = get_state(request), get_pipeline(request)
+    state = get_state(request)
+    chosen = get_pipeline(state, pipeline)
     parts = await read_request(pack, job, settings, max_bytes=state.settings.max_part_bytes)
 
     def render(work, sink) -> None:
-        pipeline.render(parts.pack, parts.job, work, sink)
+        chosen.render(parts.pack, parts.job, work, sink)
 
     _, items = await execute(state, render, work_dir=True)
     return envelope_of(Rendered(items=items))

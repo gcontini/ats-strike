@@ -19,7 +19,7 @@ debugger instead of an image.
 |---|---|
 | Python 3.12+, [uv](https://docs.astral.sh/uv/) | Builds one `.venv` per repository |
 | VS Code with the Python extension | Ships `debugpy`, which the launch configs below use |
-| `pdflatex` on `PATH` | Only for `/v1/cv` and `/v1/cv/render` to actually produce a PDF — see [below](#pdflatex-without-the-container) |
+| `pdflatex` on `PATH` | Only for `/v3/cv` and `/v3/cv/render` to actually produce a PDF — see [below](#pdflatex-without-the-container) |
 | A model endpoint | Your own provider key, or a local one — see [Configure](#configure) |
 
 ## Install
@@ -114,8 +114,8 @@ host:
 
 Confirm with `kpsewhich fontawesome5.sty` (prints a path) and
 `curl localhost:8080/healthz` (`"pdflatex": true`). Without it, everything
-except `/v1/cv` and `/v1/cv/render` still works — `/v1/jd/detect` and
-`/v1/jd/analysis` never touch LaTeX.
+except `/v3/cv` and `/v3/cv/render` still works — `/v3/jd/detect` and
+`/v3/jd/analysis` never touch LaTeX.
 
 ## Troubleshooting
 

@@ -1,6 +1,6 @@
 """Running a CV job after its request has already been answered.
 
-``POST /v1/cv`` accepts and returns; the writing happens in a thread of its
+``POST /v3/cv`` accepts and returns; the writing happens in a thread of its
 own, which reports what it does by appending events to the job's session:
 what runs now as a ``status``, and as a ``store`` each step's result as it is
 ready, every line it logs, then the CV. That is the whole mechanism: a client
@@ -20,8 +20,9 @@ from pathlib import Path
 from threading import Thread
 from typing import Any, Callable
 
+from common.observability import Run, use_run
+from common.sink import Sink
 from cv_contracts import Done, Failure, Status
-from pipeline_v1 import Run, Sink, use_run
 
 from ..jobstore import JobDir
 from .deps import AppState
@@ -59,7 +60,7 @@ def start(state: AppState, job: JobDir, run: Run, work: Callable[[Path, Sink], s
 
     ``work`` is what produces the CV: it is given a scratch directory on local
     disk and the session's sink, and returns one line about the run. ``where``
-    is the request that started it (``POST /v2/cv``), for a failure's log line.
+    is the request that started it (``POST /v3/cv v2``), for a failure's log line.
     """
     sink = _SessionSink(job)
     run.on_log = sink.log

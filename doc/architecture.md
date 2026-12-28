@@ -1,6 +1,6 @@
 # Architecture
 
-## The four packages
+## The packages
 
 ```mermaid
 flowchart TB
@@ -16,15 +16,19 @@ flowchart TB
         CT["cv_contracts<br/>Envelope · StoreItem · Status · Done · Failure<br/>ServerStatus · Analysed · Rendered · Letter<br/>PROTOCOL · static_jd_guess"]
     end
 
-    subgraph host["wherever you run it (one per server version)"]
+    subgraph host["wherever you run it"]
         API["<b>cv_server</b><br/>the protocol: FastAPI, pack reader,<br/>sessions, SSE"]
-        PIPE["<b>pipeline_v1</b><br/>facade · pack · jd_validator · cv_generator (LangGraph)<br/>cv_review · letter_generator"]
-        COMMON["<b>common</b><br/>models · observability · errors<br/>highlight · cv_renderer"]
+        PIPE["<b>pipeline_v1</b> · <b>pipeline_v2</b><br/>write a CV · render a CV"]
+        SHARED["<b>shared</b><br/>detect · analysis · letter"]
+        COMMON["<b>common</b><br/>Pipeline · models · observability · errors<br/>highlight · cv_renderer"]
         RES["resources<br/>prompts · schemas · resume.tex.jinja<br/>models.toml"]
         STORE["ATS_WORK_DIR<br/>one session per CV job"]
-        API -->|"/v1/..."| PIPE
+        API -->|"/v3/cv, by its pipeline field"| PIPE
+        API -->|"/v3/jd/*, /v3/letter"| SHARED
         PIPE --> COMMON
+        SHARED --> COMMON
         RES --> PIPE
+        RES --> SHARED
         API --> STORE
     end
 
@@ -39,14 +43,14 @@ flowchart TB
     COMMON --> TEX
 ```
 
-`client → contracts ← server → pipeline_v1, pipeline_v2 → common`. The
+`client → contracts ← server → shared, pipeline_v1, pipeline_v2 → common`. The
 client and the server live in separate repositories and never import each
-other, the pipelines import none of the others and know no HTTP, and the
-server reaches each pipeline only through its top level
-(`from pipeline_v1 import ...`, `from pipeline_v2 import ...`). `common` holds what the pipelines share —
-the models, the observability, the errors, the highlighter and the
-renderer — and imports no pipeline. `pipeline_v2` follows the
-same rules and takes only `common`, never v1; v1 never imports v2;
+other, `shared` and the pipelines never import each other and know no HTTP, and
+the server reaches each only through its top level
+(`from pipeline_v1 import ...`, `from shared import ...`). `common` is the
+library they are built on — the `Pipeline` interface, the models, the
+observability, the errors, the highlighter and the renderer — and imports none
+of them. `shared` is the calls that are the same whatever the pipeline.
 `tests/test_architecture.py`, here and in the client's repository, fails the
 build if any of that breaks. The contracts package depends on pydantic and nothing else: it
 is loaded both by a web server and by a frozen executable, and has to stay
@@ -55,18 +59,17 @@ cheap in both.
 | Package | Holds | Ships as |
 |---|---|---|
 | `client/` | Your server folders — profile, contact data, template, images — the output tree, the spreadsheet | A PyInstaller executable, ~1 file, from its own repository, [ats-strike-client](https://github.com/gcontini/ats-strike-client) |
-| `src/cv_server/` | The protocol: request reading, auth, sessions, the event stream; one set of routes per pipeline, under its prefix (`/v1/...`, `/v2/...`); `/v2/jd/*` and `/v2/letter` run v1's pipeline, since 2.0 has no job analysis and no letter | Inside the container image |
-| `src/common/` | What every pipeline is built on: the models, the observability, the errors, the highlighter (each pipeline brings its own prompt), the renderer and its LaTeX sandbox | Inside the container image |
+| `src/cv_server/` | The protocol: request reading, auth, sessions, the event stream; one set of routes under `/v3`, where the `pipeline` field of a CV call picks the pipeline (`PIPELINES` in `api/deps.py`) | Inside the container image |
+| `src/shared/`, `resources/shared/` | What is in no pipeline: JD detection, JD analysis and the cover letter, with their prompts and `models.toml` | Inside the container image |
+| `src/common/` | What they are all built on: the `Pipeline` interface (write a CV, render a CV), the models, the observability, the errors, the highlighter (each pipeline brings its own prompt), the renderer and its LaTeX sandbox | Inside the container image |
 | `src/pipeline_v1/`, `resources/v1/` | Everything that makes a CV: the prompts and schemas, the models and their API keys, the LaTeX template and toolchain | Inside the container image, ~780 MB with TeX |
-| `src/pipeline_v2/`, `resources/v2/` | CV pipeline 2.0, served at `/v2` beside v1: a store compiled once per profile and kept by the client as `CACHE` items in the server folder's `cache/`, each missing file built by the job that finds it missing (its base items and stories, a competence tree whose leaves are linked to the items, and the pool: everything a CV prints from the experiences, written once — per story a ladder of bullets at 1, 2 and 3 lines and up to three groups for a long one, per experience a role summary and a compact line, for the profile skill phrases and summary frames; the experience pieces then reviewed against their items); per job description, its requirements placed on the tree's nodes, the selection (no model: which experiences and stories the CV shows, at which rung, scored on keywords and on the career's years told, each month weighing half as much every three years back), the varnish (three calls: the wording and titles picked, the headline and the summary's sentence, the job's missing terms put in under code's guards), the highlight (`common`'s highlighter and prompt, fed the allocation's requirements, the CV with each bullet's scores and the items behind them) and its render to a two-page PDF (v1's template with a compact form for an experience; a story steps down a rung while the PDF runs over), with its own prompts, template, `models.toml` and the market list's corpus part (`market.json`: terms, counts and requirement names, no job text and no employer name, built by `scripts/v2_market.py`; the profile's own terms are joined in code) | Inside the container image |
+| `src/pipeline_v2/`, `resources/v2/` | CV pipeline 2.0, `pipeline=v2`, beside v1: a store compiled once per profile and kept by the client as `CACHE` items in the server folder's `cache/`, each missing file built by the job that finds it missing (its base items and stories, a competence tree whose leaves are linked to the items, and the pool: everything a CV prints from the experiences, written once — per story a ladder of bullets at 1, 2 and 3 lines and up to three groups for a long one, per experience a role summary and a compact line, for the profile skill phrases and summary frames; the experience pieces then reviewed against their items); per job description, its requirements placed on the tree's nodes, the selection (no model: which experiences and stories the CV shows, at which rung, scored on keywords and on the career's years told, each month weighing half as much every three years back), the varnish (three calls: the wording and titles picked, the headline and the summary's sentence, the job's missing terms put in under code's guards), the highlight (`common`'s highlighter and prompt, fed the allocation's requirements, the CV with each bullet's scores and the items behind them) and its render to a two-page PDF (v1's template with a compact form for an experience; a story steps down a rung while the PDF runs over), with its own prompts, template, `models.toml` and the market list's corpus part (`market.json`: terms, counts and requirement names, no job text and no employer name, built by `scripts/v2_market.py`; the profile's own terms are joined in code) | Inside the container image |
 | `src/contracts/` | The wire format: the envelope, the payloads, a thing to store, the protocol number, the free JD pre-check | A pydantic-only package with its own repository, [ats-strike-contract](https://github.com/gcontini/ats-strike-contract), checked out here as a git submodule |
 
-The wire knows no pipeline: the client sends a **pack** — every file of a
-server folder — and stores what the server tells it to store. So one client
-talks to a 0.5, a 1.x and a 2.0 server, side by side on one posting, and
-the contracts are the same submodule and `cv_server` the same code on every
-release line;
-only the pipeline differs. See [the protocol](protocol.md).
+The wire knows a pipeline only by its name: the client sends a **pack** — every
+file of a server folder — and stores what the server tells it to store. So one
+client writes a v1 and a v2 CV side by side on one posting. See
+[the protocol](protocol.md).
 
 ## What crosses the wire
 
@@ -75,7 +78,7 @@ database, no accounts and no seeded state; the only thing it keeps is a CV
 job's session, one directory of events:
 
 ```text
-$ATS_WORK_DIR/<pipeline>/<session id>/events/
+$ATS_WORK_DIR/<session id>/events/
     000001.json   {"type": "status", "data": {"status": "started", ...}}
     000002.json   {"type": "store", "data": {"type": "log", ...}}       a log line
     000003.json   {"type": "store", "data": {"type": "step", ...}}      a step's result
@@ -89,9 +92,9 @@ bucket mounted as a folder (OSS, Cloud Storage) can do: an object there cannot
 be appended to, and a rename is a copy. A reader lists the directory and reads
 what is new; the one file that may not read whole yet is the newest, so a
 reader stops there and finds it complete on its next look. The session id is
-the client's: the SHA-256 of the posting's text, so the same posting finds its
-session again. Each pipeline keeps its own sessions, so the same posting sent
-to `/v1` and to `/v2` is two jobs. A session is deleted when the client acknowledges it, or once
+the client's: the SHA-256 of the pipeline's name and the posting's text, so the
+same posting finds its session again, and the same posting sent to `v1` and to
+`v2` is two jobs. A session is deleted when the client acknowledges it, or once
 its last event is older than `ATS_SESSION_TTL_DAYS`; a running one, never.
 The scratch directory a job compiles in is on local disk, and is gone with the
 job.
@@ -107,14 +110,14 @@ flowchart TB
     PARTS --> SLOT{"a free job slot?"}
     SLOT -->|"no"| E429["429 too_many_jobs<br/>Retry-After: 30"]
     SLOT -->|"yes"| KIND{"which endpoint?"}
-    KIND -->|"/vN/jd/*, /vN/letter, /vN/cv/render"| POOL["threadpool<br/>answer when done"]
-    KIND -->|"/vN/cv"| THREAD["worker thread<br/>answer 202 now"]
+    KIND -->|"/v3/jd/*, /v3/letter, /v3/cv/render"| POOL["threadpool<br/>answer when done"]
+    KIND -->|"/v3/cv"| THREAD["worker thread<br/>answer 202 now"]
     POOL --> ENV["Envelope<br/>with its log lines as items"]
     THREAD --> EVENTS["a status per step, a store per<br/>step result, log line and the CV"]
-    EVENTS --> STREAM["GET /vN/cv/{id}/events"]
+    EVENTS --> STREAM["GET /v3/cv/{id}/events"]
 ```
 
-`POST /v1/cv` for a session id that already has one skips the slot and the
+`POST /v3/cv` for a session id that already has one skips the slot and the
 thread: it answers `202` with `reattached: true`, and the caller follows the
 events that are there.
 
@@ -125,14 +128,15 @@ events that are there.
 - **One semaphore.** `ATS_MAX_CONCURRENT_JOBS` (10) bounds requests in
   flight. A full server refuses immediately rather than queueing a caller for
   minutes.
-- **The pipeline is a library.** So are `pipeline_v2` and `common`.
-  `pipeline_v1` takes the pack, the job and the
+- **The pipeline is a library.** So are `shared` and `common`.
+  A pipeline takes the pack, the job and the
   settings in memory and returns values, or hands its outputs to a sink; it
   resolves no paths and writes nothing outside the scratch directory it is
-  handed. Its face is `Pipeline` (`detect`, `analyze`, `letter`, `cv`,
-  `render`, `info`), and every expected failure leaves it as a
+  handed. Its face is the abstract `common.pipeline.Pipeline` (`build`, `info`,
+  `cv`, `render`); `shared`'s is `SharedService` (`detect`, `analyze`,
+  `letter`). Every expected failure leaves it as a
   `PipelineError` with a kind. The server reads `models.toml` and the
-  environment through `Pipeline.build()`, once at startup. That is what makes
+  environment through their `build()`, once at startup. That is what makes
   it safe to run per request.
 - **The LaTeX subprocess is sandboxed.** Shell escape off, reads and writes
   confined to the scratch directory, no stdin, a timeout, its own `HOME` and
@@ -141,8 +145,9 @@ events that are there.
 
 ## The models
 
-One provider, one API key, one endpoint — declared once in the `[provider]`
-table of `resources/v1/models.toml`. Every role calls it, except a role that sets
+One provider, one API key, one endpoint — declared in the `[provider]` table of
+each `models.toml`. `detect`, `analysis` and `letter` are in
+`resources/shared/models.toml`, v1's roles in `resources/v1/models.toml`. Every role calls it, except a role that sets
 `use_alternate_provider = N` (N ≥ 2), which calls provider N instead — the
 `[provider]` variable names with N appended (`MODEL_API_KEY2` /
 `MODEL_BASE_URL2` for 2):
@@ -162,9 +167,10 @@ table of `resources/v1/models.toml`. Every role calls it, except a role that set
 See [the CV pipeline](cv-pipeline.md) for how the last six fit together.
 
 Pipeline 2.0 has its own `resources/v2/models.toml`, with the same keys and the
-same overrides, and its own roles (`pipeline_v2.ROLES`). Every table is named
-after its pipeline, `[models.v1_cv]` and `[models.v2_highlight]`, and so is every
-override, `ATS_V1_CV_MODEL` and `ATS_V2_HIGHLIGHT_MODEL`, so one reaches one
+same overrides, and its own roles. Every table is named
+after its pipeline, or `shared`: `[models.v1_cv]`, `[models.v2_highlight]`,
+`[models.shared_letter]`. So is every override, `ATS_V1_CV_MODEL`,
+`ATS_V2_HIGHLIGHT_MODEL`, `ATS_SHARED_LETTER_MODEL`, so one reaches one
 pipeline only; `load_model_config` and `build_selector` take the `models.toml`
 to read, the pipeline's name and the list of roles to build, so `common` knows
 neither pipeline's.
@@ -201,9 +207,9 @@ not validated.
 
 ## Asynchrony, and why
 
-Writing a CV takes minutes. `POST /v1/cv` answers `202` and hands the work to
+Writing a CV takes minutes. `POST /v3/cv` answers `202` and hands the work to
 a plain thread that outlives the response; the thread reports itself by
-appending events to the session, and `GET /v1/cv/{id}/events` streams them —
+appending events to the session, and `GET /v3/cv/{id}/events` streams them —
 everything so far, then each new one, until the last. A stream is a reader of
 files, so it can be opened again at any time: after a dropped connection, with
 `Last-Event-ID`, to get what it missed; after a client crash, from the start.

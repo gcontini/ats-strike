@@ -3,10 +3,11 @@
 These are not style checks: the contracts are imported by the client too (the
 ats-strike-client repository, which has its own copy of these rules), so they
 must stay cheap, and the pipeline must stay a library. The direction is
-``contracts <- server -> pipeline_v1, pipeline_v2 -> common``: the server is
-the protocol, a pipeline everything that makes a CV, and ``common`` what the
-pipelines share; none of them knows HTTP or the wire format. Pipeline 2.0 sits
-beside v1 under the same rules, and takes only ``common``, never v1.
+``contracts <- server -> shared, pipeline_v1, pipeline_v2 -> common``: the
+server is the protocol, a pipeline everything that makes a CV, ``shared`` the
+calls that are the same whatever the pipeline, and ``common`` the library they
+are all built on; none of them knows HTTP or the wire format. ``shared`` and
+the pipelines never import each other.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ PACKAGES = {
     "contracts": REPO_ROOT / "src" / "contracts" / "src" / "cv_contracts",
     "pipeline": REPO_ROOT / "src" / "pipeline_v1",
     "pipeline_v2": REPO_ROOT / "src" / "pipeline_v2",
+    "shared": REPO_ROOT / "src" / "shared",
     "common": REPO_ROOT / "src" / "common",
     "server": REPO_ROOT / "src" / "cv_server",
 }
@@ -72,9 +74,31 @@ def test_pipeline_v2_imports_nothing_from_pipeline_v1():
     assert "pipeline_v1" not in used
 
 
+def test_shared_takes_only_common_and_knows_no_http():
+    """The calls no pipeline owns: a library beside the pipelines, not above or below them."""
+    used = imports_of(PACKAGES["shared"])
+    assert "common" in used, "the check must see the imports it is checking"
+    assert not used & {
+        "pipeline_v1",
+        "pipeline_v2",
+        "cv_contracts",
+        "cv_server",
+        "cv_client",
+        "fastapi",
+        "starlette",
+        "uvicorn",
+    }
+
+
+def test_no_pipeline_imports_shared():
+    for name in ("pipeline", "pipeline_v2"):
+        assert "shared" not in imports_of(PACKAGES[name]), name
+
+
 def test_common_imports_no_pipeline_and_knows_no_http():
-    """The pipelines' shared library: below them both, and a library as they are."""
+    """The library the pipelines and ``shared`` are built on: below them all, and a library as they are."""
     assert not imports_of(PACKAGES["common"]) & {
+        "shared",
         "pipeline_v1",
         "pipeline_v2",
         "cv_server",
@@ -104,15 +128,17 @@ def test_the_server_carries_no_model_latex_or_templating_library():
 
 def test_the_server_uses_only_the_pipelines_top_level():
     """``from pipeline_v1 import ...``, never a submodule: the facade is the
-    whole interface, so a pipeline of another version can sit behind it."""
+    whole interface, so a pipeline of another version can sit behind it. The
+    same for ``shared``."""
+    inside = ("pipeline_v1.", "pipeline_v2.", "shared.")
     reached = []
     for path in PACKAGES["server"].rglob("*.py"):
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
-                reached += [a.name for a in node.names if a.name.startswith(("pipeline_v1.", "pipeline_v2."))]
+                reached += [a.name for a in node.names if a.name.startswith(inside)]
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                if node.module.startswith(("pipeline_v1.", "pipeline_v2.")):
+                if node.module.startswith(inside):
                     reached.append(node.module)
     assert reached == []
 

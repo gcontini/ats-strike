@@ -13,18 +13,20 @@ Never `git commit` or `git push` yourself. The release workflow pushes its own
 bump commit and tag; everything else is left in the working tree for the user.
 
 1. **Sync model configurations.** `terraform/terraform.tfvars` can override a
-   model setting without a release: `ATS_V1_<ROLE>_<FIELD>` and
-   `ATS_V2_<ROLE>_<FIELD>` in its `environment` block. The released image must
-   carry the same settings, so copy them into the shipped
-   `resources/v1/models.toml` and `resources/v2/models.toml` first. Read only
-   the override lines; the file holds keys, so never print all of it:
+   model setting without a release: `ATS_V1_<ROLE>_<FIELD>`,
+   `ATS_V2_<ROLE>_<FIELD>` and `ATS_SHARED_<ROLE>_<FIELD>` in its `environment`
+   block. The released image must carry the same settings, so copy them into the
+   shipped `resources/v1/models.toml`, `resources/v2/models.toml` and
+   `resources/shared/models.toml` first. Read only the override lines; the file
+   holds keys, so never print all of it:
 
    ```bash
-   cd /home/gab/ats-strike && grep -E '^\s*ATS_V[12]_' terraform/terraform.tfvars
+   cd /home/gab/ats-strike && grep -E '^\s*ATS_(V[12]|SHARED)_' terraform/terraform.tfvars
    ```
 
    For each line:
-   - The table is `[models.v<N>_<role>]` in `resources/v<N>/models.toml`.
+   - The table is `[models.v<N>_<role>]` in `resources/v<N>/models.toml`, or
+     `[models.shared_<role>]` in `resources/shared/models.toml`.
      Match the role against the table names in that file, not by splitting on
      `_`: roles contain underscores (`jd_evaluation`).
    - The field is the rest of the name, lowercased
@@ -86,8 +88,8 @@ bump commit and tag; everything else is left in the working tree for the user.
    ```
 
    main.tf picks the highest x.y.z tag in ACR. Read the plan before applying:
-   only the function's image should change to `X.Y.Z`, and its `ATS_V1_*` and
-   `ATS_V2_*` variables if step 1 changed them. Anything else, stop and show
+   only the function's image should change to `X.Y.Z`, and its `ATS_V1_*`,
+   `ATS_V2_*` and `ATS_SHARED_*` variables if step 1 changed them. Anything else, stop and show
    the user. Production `jobstitch` is never touched.
 
 6. **Verify.** FC answers from the old instance for about 2 minutes after the

@@ -27,9 +27,9 @@ Splitting along that line is what makes each half simple:
   the other. A new client mode touches no server code, and a new model role,
   prompt, step or setting touches no client code: the client sends a server
   folder's files and its `[settings]` without reading them.
-- **One client, several servers.** The protocol knows no pipeline, so the same
-  client talks to a 0.5, a 1.x and a 2.0 server — side by side on one posting,
-  each from its own server folder.
+- **One client, several pipelines.** A pipeline is a name the client sends with
+  a CV, so the same client writes a v1 and a v2 CV — side by side on one
+  posting, each from its own server folder.
 
 ```mermaid
 flowchart LR

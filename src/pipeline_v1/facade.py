@@ -1,7 +1,7 @@
-"""The pipeline's face: the only thing a server calls.
+"""The 1.x pipeline's face: :class:`PipelineV1`, the only thing a server calls.
 
 Every call takes the request's files in memory — the pack, the job, the
-settings (see :mod:`.pack`) — and gives back values, or hands its outputs to a
+settings (see :mod:`.pack`) — and hands its outputs to a
 :class:`Sink` as they are ready. Nothing here knows HTTP, sessions or where a
 client keeps its files.
 
@@ -23,25 +23,20 @@ from typing import Any, Dict, Mapping
 
 from common.cv_renderer import DEFAULT_LATEX_TIMEOUT, CVRenderer
 from common.errors import MissingPartError, provider_errors
+from common.files import Files, extra_bodies, jd_text
 from common.models import ModelSelector, build_selector
+from common.pipeline import Pipeline
 from common.sink import Output, Sink
 
 from . import pack as packs
 from .bundle import ResourceBundle, default_bundle
 from .cv_generator import CVGenerator
-from .defaults import default_path
-from .jd_validator import JDValidator
-from .letter_generator import LetterGenerator
+from .defaults import DEFAULTS
 
-Files = Mapping[str, bytes]
-
-#: The jobs v1 has a model for, in the order a run uses them: the JD check,
-#: its analysis and the letter, then the six steps of a CV; the writing step
-#: has two roles, ``cv`` for the body and ``duties`` for the experiences.
+#: The jobs v1 has a model for, in the order a run uses them: the six steps of
+#: a CV; the writing step has two roles, ``cv`` for the body and ``duties`` for
+#: the experiences.
 MODEL_ROLES = (
-    "detect",
-    "analysis",
-    "letter",
     "jd_evaluation",
     "profile_scoring",
     "format_selection",
@@ -56,7 +51,7 @@ def _json(data: Any) -> str:
     return json.dumps(data, indent=2, ensure_ascii=False)
 
 
-class Pipeline:
+class PipelineV1(Pipeline):
     """The models, the shipped defaults and the limits, built once and shared
     by every request — none of it is personal."""
 
@@ -72,10 +67,10 @@ class Pipeline:
         self.latex_timeout = latex_timeout
 
     @classmethod
-    def build(cls) -> "Pipeline":
+    def build(cls) -> "PipelineV1":
         """``models.toml`` and the environment, once at startup."""
         return cls(
-            llm=build_selector(default_path("models.toml"), "v1", MODEL_ROLES),
+            llm=build_selector(DEFAULTS.path("models.toml"), "v1", MODEL_ROLES),
             bundle=default_bundle(),
             latex_timeout=float(os.getenv("ATS_LATEX_TIMEOUT") or DEFAULT_LATEX_TIMEOUT),
         )
@@ -87,32 +82,6 @@ class Pipeline:
             "pdflatex": shutil.which("pdflatex") is not None,
         }
 
-    def detect(self, jd: str) -> bool:
-        """Is this text a job posting? The model call only."""
-        with provider_errors():
-            return JDValidator(self.llm).detect(jd).is_job_description
-
-    def analyze(self, pack: Files, job: Files, settings: Mapping) -> Dict[str, Any]:
-        """The posting scored against the profile, its facts extracted."""
-        candidate = packs.candidate(pack, preferences=True)
-        prompt = packs.analysis_prompt(pack)
-        jd = packs.jd_text(job)
-        llm = self.llm.with_extra_body(packs.extra_bodies(settings, packs.ANALYSIS_ROLES))
-        with provider_errors():
-            return JDValidator(llm).analyze(jd, candidate, prompt).model_dump(mode="json")
-
-    def letter(self, pack: Files, job: Files, settings: Mapping) -> str:
-        """The cover letter, plain text."""
-        candidate = packs.candidate(pack, data=True)
-        bundle = self.bundle.with_overrides(**packs.bundle_overrides(pack))
-        jd = packs.jd_text(job)
-        analysis = packs.job_analysis(job)
-        llm = self.llm.with_extra_body(packs.extra_bodies(settings, packs.LETTER_ROLES))
-        with provider_errors():
-            return LetterGenerator(llm, system_prompt=bundle.sys_prompt_letter).generate(
-                jd, profile=candidate.profile, candidate_data=candidate.data, analysis=analysis
-            )
-
     def cv(self, pack: Files, job: Files, settings: Mapping, work_dir: Path, sink: Sink) -> str:
         """The CV for this job: ``cv.json`` in the job is rendered, else
         ``cv.tex`` is compiled, else the CV is written from ``job_description.txt``.
@@ -122,10 +91,10 @@ class Pipeline:
             return self._render(pack, job, work_dir, sink, action)
 
         bundle = self.bundle.with_overrides(**packs.bundle_overrides(pack))
-        candidate = packs.candidate(pack, data=True)
-        jd = packs.jd_text(job)
+        candidate = packs.candidate(pack)
+        jd = jd_text(job)
         pages = packs.page_limit(settings)
-        llm = self.llm.with_extra_body(packs.extra_bodies(settings, packs.CV_ROLES))
+        llm = self.llm.with_extra_body(extra_bodies(settings, MODEL_ROLES))
 
         def artifact(name: str, data: Any) -> None:
             sink.store(Output("CV", "step", f"steps/{name}.json", _json(data)))
@@ -173,4 +142,4 @@ class Pipeline:
         return f"rendered, {result.pages} page(s)"
 
 
-__all__ = ["Pipeline", "Output", "Sink", "Files"]
+__all__ = ["PipelineV1", "MODEL_ROLES"]

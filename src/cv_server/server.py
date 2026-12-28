@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import os
 
-from pipeline_v1 import configure_logging
+from common.observability import configure_logging
 
 
 def main() -> None:
     import uvicorn
 
-    configure_logging("common", "pipeline_v1", "cv_server")
+    configure_logging("common", "shared", "pipeline_v1", "pipeline_v2", "cv_server")
     uvicorn.run(
         # An import string, not the app object: uvicorn needs it to spawn
         # workers.

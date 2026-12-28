@@ -4,15 +4,14 @@
 images the template includes. The server ships a default one and a request may
 override any part of it.
 
-:class:`CandidateInputs` is personal — the profile the model reads, the
-preferences the JD analysis scores against, and the candidate data the
-template prints. It only ever comes from the request body and is never cached;
-it reaches disk only as what a CV job streams back to its own client — the
-scored profile, the CV — in a session deleted once the client has it. That is
-the whole reason this file has two classes instead of one: the thing worth
-caching and the thing that must not be. Only ``profile`` and ``preferences``
-are ever shown to a model; ``data`` goes to the renderer, which cannot count
-pages without it.
+:class:`CandidateInputs` is personal — the profile the model reads and the
+candidate data the template prints. It only ever comes from the request body
+and is never cached; it reaches disk only as what a CV job streams back to its
+own client — the scored profile, the CV — in a session deleted once the client
+has it. That is the whole reason this file has two classes instead of one: the
+thing worth caching and the thing that must not be. Only ``profile`` is ever
+shown to a model; ``data`` goes to the renderer, which cannot count pages
+without it.
 """
 
 from __future__ import annotations
@@ -21,12 +20,7 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from typing import Any, Mapping
 
-from .defaults import (
-    SIGNATURE_FILE,
-    TEMPLATE_FILE,
-    read_bytes_default,
-    read_text_default,
-)
+from .defaults import DEFAULTS, SIGNATURE_FILE, TEMPLATE_FILE
 
 
 @dataclass(frozen=True)
@@ -47,7 +41,6 @@ class ResourceBundle:
     sys_prompt_validation_body: str
     sys_prompt_validation_duties: str
     sys_prompt_highlight: str
-    sys_prompt_letter: str
     template_source: str
     template_name: str = TEMPLATE_FILE
     assets: Mapping[str, bytes] = field(default_factory=dict)
@@ -73,8 +66,6 @@ class CandidateInputs:
 
     #: Everything you have done: what the model tailors the CV from.
     profile: Mapping[str, Any]
-    #: What you want from a job, scored by the JD analysis.
-    preferences: str = ""
     #: candidate_data.json — printed by the template, read by no model.
     data: Mapping[str, Any] = field(default_factory=dict)
 
@@ -88,19 +79,18 @@ def default_bundle() -> ResourceBundle:
     on the hot path.
     """
     return ResourceBundle(
-        sys_prompt_jd_evaluation=read_text_default("sys_prompt_jd_evaluation.txt"),
-        sys_prompt_profile_scoring=read_text_default("sys_prompt_profile_scoring.txt"),
-        sys_prompt_format_selection=read_text_default("sys_prompt_format_selection.txt"),
-        sys_prompt_cv_body=read_text_default("sys_prompt_cv_body.txt"),
-        cv_body_schema=read_text_default("cv_body_schema.json"),
-        sys_prompt_cv_duties=read_text_default("sys_prompt_cv_duties.txt"),
-        cv_duties_schema=read_text_default("cv_duties_schema.json"),
-        sys_prompt_validation_body=read_text_default("sys_prompt_validation_body.txt"),
-        sys_prompt_validation_duties=read_text_default("sys_prompt_validation_duties.txt"),
-        sys_prompt_highlight=read_text_default("sys_prompt_highlight.txt"),
-        sys_prompt_letter=read_text_default("sys_prompt_letter.txt"),
-        template_source=read_text_default(TEMPLATE_FILE),
-        assets={SIGNATURE_FILE: read_bytes_default(SIGNATURE_FILE)},
+        sys_prompt_jd_evaluation=DEFAULTS.text("sys_prompt_jd_evaluation.txt"),
+        sys_prompt_profile_scoring=DEFAULTS.text("sys_prompt_profile_scoring.txt"),
+        sys_prompt_format_selection=DEFAULTS.text("sys_prompt_format_selection.txt"),
+        sys_prompt_cv_body=DEFAULTS.text("sys_prompt_cv_body.txt"),
+        cv_body_schema=DEFAULTS.text("cv_body_schema.json"),
+        sys_prompt_cv_duties=DEFAULTS.text("sys_prompt_cv_duties.txt"),
+        cv_duties_schema=DEFAULTS.text("cv_duties_schema.json"),
+        sys_prompt_validation_body=DEFAULTS.text("sys_prompt_validation_body.txt"),
+        sys_prompt_validation_duties=DEFAULTS.text("sys_prompt_validation_duties.txt"),
+        sys_prompt_highlight=DEFAULTS.text("sys_prompt_highlight.txt"),
+        template_source=DEFAULTS.text(TEMPLATE_FILE),
+        assets={SIGNATURE_FILE: DEFAULTS.blob(SIGNATURE_FILE)},
     )
 
 

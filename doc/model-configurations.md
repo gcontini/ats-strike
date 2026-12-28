@@ -5,7 +5,9 @@ tried, and what happened. [`models.toml`](build-server.md#the-provider) says wha
 shipped; this page says what is *known to work*, and why the rest does not.
 
 Update it whenever a role changes model or provider, or a provider surprises
-you. An entry is only **works** if a real run finished and its output was used.
+you. Since protocol 3 the roles `detect`, `analysis` and `letter` are in
+`resources/shared/models.toml` and are overridden with `ATS_SHARED_<ROLE>_<FIELD>`;
+older entries name the variables of their time. An entry is only **works** if a real run finished and its output was used.
 A failure is recorded with its cause when the cause is known, and with the
 exact error name when it is not.
 

@@ -3,7 +3,7 @@
 import json
 
 import pytest
-from pipeline_v1.schemas import JDAnalysis
+from shared.schemas import JDAnalysis
 
 from common.models import Usage
 
@@ -156,7 +156,7 @@ def test_deepseek_thinking_switch():
 
 
 def test_deepseek_function_calling_reads_the_tool_call():
-    from pipeline_v1.schemas import JDDetection
+    from shared.schemas import JDDetection
 
     llm = FakeLLM(
         detect=dict(
