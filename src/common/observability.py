@@ -30,7 +30,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from threading import Lock
-from typing import Any, Callable, Iterator, Optional, Set
+from typing import Callable, Iterator, Optional, Set
 
 #: Root logger name of this package; each pipeline logs under its own.
 LOGGER_ROOT = "common"
@@ -42,7 +42,7 @@ MAX_MESSAGE_CHARS = 4000
 
 @dataclass
 class LogEntry:
-    """One line of a run's log: what ``sink`` is handed as a ``log``."""
+    """One line of a run's log: what ``on_log`` is handed."""
 
     ts: datetime
     level: str
@@ -52,7 +52,7 @@ class LogEntry:
 
 @dataclass
 class ModelCall:
-    """One model call: what ``sink`` is handed as a ``usage``."""
+    """One model call: what it took and what it cost."""
 
     role: str
     model: str
@@ -76,15 +76,15 @@ class TokenUsage:
 class Run:
     """The log lines and model calls of one request.
 
-    ``sink`` is where they go as events: set for a CV job, to its session's
-    append; unset for any other request. ``total`` adds up every model call
-    either way. ``collect=False`` discards everything, which is what
+    ``on_log`` is handed each log line; the server sets it while a pipeline
+    call runs, and unset the lines are not kept. ``total`` adds up every model
+    call either way. ``collect=False`` discards everything, which is what
     :data:`NULL_RUN` — the default outside a request — does.
     """
 
     def __init__(self, request_id: str, *, collect: bool = True) -> None:
         self.request_id = request_id
-        self.sink: Optional[Callable[[str, Any], None]] = None
+        self.on_log: Optional[Callable[[LogEntry], None]] = None
         self.total = TokenUsage()
         self._collect = collect
         self._lines = 0
@@ -92,19 +92,20 @@ class Run:
 
     # --- collection (called by the handler and by ModelSelector) -----------
     def add_log(self, level: str, stage: str, message: str) -> None:
-        if not self._collect or self.sink is None:
+        on_log = self.on_log
+        if not self._collect or on_log is None:
             return
         with self._lock:
             self._lines += 1
             lines = self._lines
         if lines > MAX_LOG_ENTRIES:
             if lines == MAX_LOG_ENTRIES + 1:
-                self._emit("log", self._entry("WARNING", "run", f"further log lines dropped (cap {MAX_LOG_ENTRIES})"))
+                on_log(self._entry("WARNING", "run", f"further log lines dropped (cap {MAX_LOG_ENTRIES})"))
             return
-        self._emit("log", self._entry(level, stage, message[:MAX_MESSAGE_CHARS]))
+        on_log(self._entry(level, stage, message[:MAX_MESSAGE_CHARS]))
 
     def add_call(self, call: ModelCall) -> None:
-        """Count one model call into the total, and report it."""
+        """Count one model call into the total."""
         if not self._collect:
             return
         with self._lock:
@@ -113,11 +114,6 @@ class Run:
             self.total.input_tokens += call.input_tokens
             self.total.thinking_tokens += call.thinking_tokens
             self.total.output_tokens += call.output_tokens
-        self._emit("usage", call)
-
-    def _emit(self, kind: str, payload: Any) -> None:
-        if self.sink is not None:
-            self.sink(kind, payload)
 
     @staticmethod
     def _entry(level: str, stage: str, message: str) -> LogEntry:

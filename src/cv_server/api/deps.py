@@ -115,10 +115,9 @@ class Collected(Sink):
     def store(self, output: Any) -> None:
         self.items.append(output_item(output))
 
-    def record(self, kind: str, payload: Any) -> None:
-        """The run's sink: a log line is kept, a model call is in the total."""
-        if kind == "log":
-            self.items.append(log_item(payload))
+    def log(self, entry: Any) -> None:
+        """The run's ``on_log``: each line it logs is kept."""
+        self.items.append(log_item(entry))
 
 
 async def execute(state: AppState, fn: Callable[..., Any], *, work_dir: bool = False) -> Tuple[Any, List[StoreItem]]:
@@ -135,7 +134,7 @@ async def execute(state: AppState, fn: Callable[..., Any], *, work_dir: bool = F
     claim_slot(state)
     run = current_run()
     collected = Collected()
-    run.sink = collected.record
+    run.on_log = collected.log
     try:
         if not work_dir:
             value = await run_in_threadpool(fn, collected)
@@ -143,7 +142,7 @@ async def execute(state: AppState, fn: Callable[..., Any], *, work_dir: bool = F
             with tempfile.TemporaryDirectory(prefix="ats-strike-") as work:
                 value = await run_in_threadpool(fn, Path(work), collected)
     finally:
-        run.sink = None
+        run.on_log = None
         state.job_slots.release()
     if run.total.calls:
         collected.items.append(total_item(run.total))

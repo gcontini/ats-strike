@@ -49,10 +49,9 @@ class _SessionSink(Sink):
     def store(self, output: Any) -> None:
         self.job.append("store", dump(output_item(output)))
 
-    def record(self, kind: str, payload: Any) -> None:
-        """The run's sink: a log line is stored, a model call is in the total."""
-        if kind == "log":
-            self.job.append("store", dump(log_item(payload)))
+    def log(self, entry: Any) -> None:
+        """The run's ``on_log``: each line it logs is stored."""
+        self.job.append("store", dump(log_item(entry)))
 
 
 def start(state: AppState, job: JobDir, run: Run, work: Callable[[Path, Sink], str], where: str) -> None:
@@ -63,7 +62,7 @@ def start(state: AppState, job: JobDir, run: Run, work: Callable[[Path, Sink], s
     is the request that started it (``POST /v2/cv``), for a failure's log line.
     """
     sink = _SessionSink(job)
-    run.sink = sink.record
+    run.on_log = sink.log
 
     def worker() -> None:
         # A fresh thread starts with an empty context, so the run it logs into
