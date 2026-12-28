@@ -18,6 +18,7 @@ from test_tree import answer as tree_answer
 from v2_helpers import cut
 
 from common.errors import BadPartError
+from common.sink import Sink
 from pipeline_v2 import ROLES, Pipeline, resources_dir
 from pipeline_v2.facade import prompts, template
 
@@ -26,7 +27,9 @@ needs_latex = pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdfla
 JD = b"Cloud Engineer. We need Kubernetes and Agile, and Terraform would help."
 
 
-class Sink:
+class Recorder(Sink):
+    """A sink that keeps everything it is handed."""
+
     def __init__(self) -> None:
         self.statuses: list = []
         self.outputs: list = []
@@ -127,10 +130,10 @@ def test_prompts_raises_on_non_utf8_file():
 
 @needs_latex
 def test_a_pack_sys_prompt_allocate_txt_overrides_the_shipped_prompt(tmp_path):
-    built = Sink()
+    built = Recorder()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
     (tmp_path / "b").mkdir()
-    llm, sink = fake(), Sink()
+    llm, sink = fake(), Recorder()
     my_allocate = b"MY ALLOCATE PROMPT"
     override_pack = {**pack(), **built.cache(), "sys_prompt_allocate.txt": my_allocate}
     Pipeline(llm=llm).cv(override_pack, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
@@ -149,11 +152,11 @@ def test_template_replaces_with_pack_file():
 
 @needs_latex
 def test_a_pack_template_replaces_the_shipped_one_in_a_render(tmp_path):
-    built = Sink()
+    built = Recorder()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
     document = next(o.content for o in built.outputs if o.name == "cv.json").encode()
     (tmp_path / "b").mkdir()
-    sink = Sink()
+    sink = Recorder()
     Pipeline(llm=fake()).render(
         {**pack(), "resume.tex.jinja": marked_template()}, {"cv.json": document}, tmp_path / "b", sink
     )
@@ -162,10 +165,10 @@ def test_a_pack_template_replaces_the_shipped_one_in_a_render(tmp_path):
 
 @needs_latex
 def test_a_pack_template_replaces_the_shipped_one_in_a_cv(tmp_path):
-    built = Sink()
+    built = Recorder()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
     (tmp_path / "b").mkdir()
-    sink = Sink()
+    sink = Recorder()
     marked = {**pack(), **built.cache(), "resume.tex.jinja": marked_template()}
     Pipeline(llm=fake()).cv(marked, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
     assert MARKER in next(o.content for o in sink.outputs if o.name == "cv.tex")
@@ -173,11 +176,11 @@ def test_a_pack_template_replaces_the_shipped_one_in_a_cv(tmp_path):
 
 @needs_latex
 def test_a_full_cache_makes_no_store_call_and_writes_a_cv(tmp_path):
-    built = Sink()
+    built = Recorder()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
     assert built.names("CACHE") == ["items.json", "tree.json", "items.json", "pool.json"]
     (tmp_path / "b").mkdir()
-    llm, sink = fake(), Sink()
+    llm, sink = fake(), Recorder()
     summary = Pipeline(llm=llm).cv({**pack(), **built.cache()}, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
     assert store_calls(llm) == 0
     system = next(m["content"] for m in llm["highlight"].calls[0]["messages"] if m["role"] == "system")
@@ -194,14 +197,14 @@ def test_a_full_cache_makes_no_store_call_and_writes_a_cv(tmp_path):
 
 @needs_latex
 def test_a_ladder_bullet_that_fills_another_rung_moves_there_and_pool_json_is_stored_again(tmp_path):
-    built = Sink()
+    built = Recorder()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
     pool = json.loads(built.cache()["cache/pool.json"])
     story = pool["experiences"][0]["stories"][0]
     assert story["ladder"][0]["id"] == f"{story['story']}.r1.a"
     story["ladder"][0]["text"] = sized("Ran", 110)  # 2 lines on rung 1
     (tmp_path / "b").mkdir()
-    sink = Sink()
+    sink = Recorder()
     cache = {**built.cache(), "cache/pool.json": json.dumps(pool).encode()}
     Pipeline(llm=fake()).cv({**pack(), **cache}, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
     assert sink.names("CACHE") == ["pool.json"]
@@ -212,11 +215,11 @@ def test_a_ladder_bullet_that_fills_another_rung_moves_there_and_pool_json_is_st
 
 @needs_latex
 def test_render_compiles_the_jobs_cv_json_with_the_v2_template(tmp_path):
-    built = Sink()
+    built = Recorder()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
     document = next(o.content for o in built.outputs if o.name == "cv.json").encode()
     (tmp_path / "b").mkdir()
-    sink = Sink()
+    sink = Recorder()
     Pipeline(llm=fake()).render(pack(), {"cv.json": document, "cv.tex": b"ignored"}, tmp_path / "b", sink)
     assert [o.name for o in sink.outputs] == ["cv.tex", "cv.pdf"]
 
@@ -224,18 +227,18 @@ def test_render_compiles_the_jobs_cv_json_with_the_v2_template(tmp_path):
 @needs_latex
 def test_a_pack_with_no_signature_image_compiles_with_the_blank_one(tmp_path):
     bare = {name: blob for name, blob in pack().items() if not name.endswith(".png")}
-    sink = Sink()
+    sink = Recorder()
     Pipeline(llm=fake()).cv(bare, {"job_description.txt": JD}, {}, tmp_path, sink)
     assert next(o.content for o in sink.outputs if o.name == "cv.pdf").startswith(b"%PDF")
 
 
 @needs_latex
 def test_a_missing_items_file_builds_the_tree_again_so_the_leaves_are_new(tmp_path):
-    built = Sink()
+    built = Recorder()
     Pipeline(llm=fake()).cv(pack(), {"job_description.txt": JD}, {}, tmp_path / "a", built)
     cache = {name: blob for name, blob in built.cache().items() if name != "cache/items.json"}
     (tmp_path / "b").mkdir()
-    sink = Sink()
+    sink = Recorder()
     Pipeline(llm=fake()).cv({**pack(), **cache}, {"job_description.txt": JD}, {}, tmp_path / "b", sink)
     assert sink.names("CACHE") == ["items.json", "tree.json", "items.json"]
     stored = json.loads(sink.cache()["cache/items.json"])

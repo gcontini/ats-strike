@@ -50,7 +50,7 @@ from common.files import Files, json_file, text_file
 from common.highlight import Highlighter
 from common.models import ModelSelector, Usage, build_selector
 from common.observability import stage
-from common.outputs import Output, Sink
+from common.sink import Output, Sink
 
 from .allocate import Allocator
 from .document import document

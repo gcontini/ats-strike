@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from cv_contracts import StoreItem
 from fastapi import Header, Request
-from pipeline_v1 import Pipeline, current_run
+from pipeline_v1 import Pipeline, Sink, current_run
 from pipeline_v2 import Pipeline as PipelineV2
 from starlette.concurrency import run_in_threadpool
 
@@ -102,7 +102,7 @@ def claim_slot(state: AppState) -> None:
         raise TooManyJobs(f"all {state.settings.max_concurrent_jobs} job slots are busy; retry shortly")
 
 
-class Collected:
+class Collected(Sink):
     """What a short request produced, as things to store, in order: each
     output the pipeline hands over, each line the request logs."""
 

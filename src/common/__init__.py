@@ -8,6 +8,8 @@ outside the scratch directory it is handed.
   pipeline passes in.
 - ``observability`` — what a run says about itself (every log line, every
   model call) and where it goes: :class:`Run`, set up by the caller.
+- ``sink`` — :class:`Sink`, the base class of what a pipeline reports to, and the
+  :class:`Output` it is handed.
 - ``errors`` — the failures a pipeline raises, each with a kind and a stage.
 - ``parsing`` — a rejected reply, logged short.
 - ``highlight`` — :class:`Highlighter`: a CV's keywords marked bold, its

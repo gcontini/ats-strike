@@ -1,13 +1,14 @@
 """What a pipeline hands a server: things to store, and what runs now.
 
 Both pipelines report through the same two calls, so the server needs one
-:class:`Sink` for either.
+kind of :class:`Sink` for either.
 """
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Protocol, Union
+from typing import Union
 
 
 @dataclass(frozen=True)
@@ -20,12 +21,16 @@ class Output:
     content: Union[str, bytes]
 
 
-class Sink(Protocol):
+class Sink(ABC):
     """Where a long call reports: what runs now, and each output as it is ready."""
 
-    def status(self, status: str, detail: str = "") -> None: ...
+    @abstractmethod
+    def status(self, status: str, detail: str = "") -> None:
+        """What runs now, and one line about what just finished."""
 
-    def store(self, output: Output) -> None: ...
+    @abstractmethod
+    def store(self, output: Output) -> None:
+        """One output, as soon as it is ready."""
 
 
 __all__ = ["Output", "Sink"]

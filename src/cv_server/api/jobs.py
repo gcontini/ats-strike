@@ -29,7 +29,7 @@ from .errors import describe_failure, log_failure
 from .items import dump, log_item, output_item, total_item
 
 
-class _SessionSink:
+class _SessionSink(Sink):
     """The pipeline's sink for one job: each report becomes an event."""
 
     def __init__(self, job: JobDir) -> None:

@@ -9,7 +9,7 @@ import shutil
 import httpx
 import pytest
 
-from pipeline_v1 import Output, Pipeline, PipelineError
+from pipeline_v1 import Output, Pipeline, PipelineError, Sink
 from pipeline_v1.cv_generator import ARTIFACTS
 
 from pipeline_helpers import EXAMPLE_CANDIDATE, SAMPLE_BODY, script_cv
@@ -40,7 +40,7 @@ ANALYSIS = {
 }
 
 
-class Recorder:
+class Recorder(Sink):
     """A sink that keeps everything it is handed."""
 
     def __init__(self) -> None:

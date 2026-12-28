@@ -24,7 +24,7 @@ from typing import Any, Dict, Mapping
 from common.cv_renderer import DEFAULT_LATEX_TIMEOUT, CVRenderer
 from common.errors import MissingPartError, provider_errors
 from common.models import ModelSelector, build_selector
-from common.outputs import Output, Sink
+from common.sink import Output, Sink
 
 from . import pack as packs
 from .bundle import ResourceBundle, default_bundle
