@@ -8,15 +8,14 @@ selection, polish, highlight and render ([section 3.1](#31-how-a-cv-is-made-now)
 v2 is served as `pipeline=v2`; the 2.0.0 release, a real run and the evaluation remain. This
 replaces the draft of 2026-11-10, which compiled the profile into facts and still
 wrote every CV with a model;
-[section 12](#12-alternatives-considered) says what was kept from it. v2 is a second
-pipeline on the same server, `pipeline=v2` beside v1 (`pipeline=v1`, described in
-[doc/cv-pipeline.md](cv-pipeline.md)), which stays.
+[section 12](#12-alternatives-considered) says what was kept from it. v1, the
+pipeline it was built beside and measured against, has since been removed.
 
 ## Summary
 
-v1 writes every CV from scratch: about 24 model calls and five minutes to
-rewrite duties that are, in most CVs, the same duties. The rewriting is where
-the errors come from (exaggeration, lost context, garbled sentences), and the
+v1 wrote every CV from scratch: about 24 model calls and five minutes to
+rewrite duties that were, in most CVs, the same duties. The rewriting is where
+the errors came from (exaggeration, lost context, garbled sentences), and the
 keywords a job description asks for end up crammed into the summary.
 
 v2 moves the writing out of the per-job path. Once per profile, the profile is
@@ -40,7 +39,7 @@ render), and that selection alone does not carry the job's words into the CV:
 literal coverage was 35% against v1's 62%, almost all of it the summary. So the
 varnish step's edits are part of the design, not a polish.
 
-## 1. Why: what v1 does and what it costs
+## 1. Why: what v1 did and what it cost
 
 Measured on 51 CV runs of real applications, their 1,076 rendered bullets, and
 2,547 unique job descriptions, all kept in a private data folder; then by the
@@ -136,7 +135,7 @@ to its `steps/` folder.
 | 7 | Polish: composition | each job | model; code guards | per full job, from the plan's slots and the stories it left out (each scored), the bullets it prints, in which order and wording, with small edits that link them (references, no repeated names); one title per job from the titles the profile lists. Code keeps a job's reply only within the plan's lines, one bullet per story, at least two; an edit only when it keeps the bullet's lines | `varnish.json` | 70-130 s | a reference to a later bullet; an edit that changes a fact |
 | 8 | Polish: headline and sentence | each job | model | the title under the name and the summary's one written sentence, aimed at 450 characters; code accepts 500 and refuses a number the profile does not hold | `varnish.json` | 5-17 s | a title the profile does not license; a generic sentence |
 | 9 | Polish: job terms in | each job | model; code guards | code offers the job keywords the CV lacks, only for requirements the profile proves; the model rewrites the summary first, then bullets; code refuses an edit that adds a line or a number, brings a term not offered or changes the title | `varnish.json` (applied and refused) | 30-120 s | terms pasted in as labels ("did Project Monitoring of ...") |
-| 10 | Highlight | each job | model, v2's own copy of v1's prompt (split 2026-11-20, so either can be tuned alone) | bolds two skills and whole job keywords in the bullets, italicises stacks; code keeps the original of any text whose words changed | `cv.json` (the marks) | 80 s | compact lines never marked; a bold you would not pick |
+| 10 | Highlight | each job | model, the pipeline's own prompt | bolds two skills and whole job keywords in the bullets, italicises stacks; code keeps the original of any text whose words changed | `cv.json` (the marks) | 80 s | compact lines never marked; a bold you would not pick |
 | 11 | Page layout | each job | code and LaTeX | builds the document and renders it; over two pages, removes the last bullet of one job (bullets refer only backwards, so no reference breaks), and renders again | `cv.pdf`, `cv.json`, `cv.tex`, `varnish.json` | seconds | a strong last bullet removed |
 
 ## 4. The store: once per profile
@@ -414,7 +413,7 @@ that story is printed first, is left out for now (see
 ### 5.1 Allocate
 
 One model call, about a minute. It extracts the job's requirements as
-`jd_evaluation` does today, each with its importance, and places each on the
+v1's `jd_evaluation` did, each with its importance, and places each on the
 tree:
 
 ```json
@@ -434,7 +433,7 @@ largest single contribution, so a discipline and its own skills do not count
 twice.
 
 The job's **literal terms** are the requirement's keywords in English, as
-`jd_evaluation` returns them, plus the job's own words when the text has them.
+`jd_evaluation` returned them, plus the job's own words when the text has them.
 The probe counted only words found in the job text, which left the selector
 blind to every requirement of a job written in Italian (six of the ten) while
 the measurement counted them. A `same` term the tree did not know comes back
@@ -517,14 +516,14 @@ written on request was dropped.
 
 ### 5.5 Highlight
 
-v1's highlighter, shared by both pipelines: one model call marks the job's
+`common`'s highlighter, taken from v1: one model call marks the job's
 key-point terms in bold and the technical stacks in italics, and code keeps the
 original of any text whose words the model changed. For v2 the key points come
 from the allocation's English keywords (the job's own words gave an Italian job
 none). Each bullet carries the requirements it proves, with a score from how
 strongly it proves them, and the items behind it serve as the evidence; code
 strips the scores before the render. Bold goes only on whole job keywords, so
-fewer bullets are bold when fewer keywords appear (this changed v1's bold too).
+fewer bullets are bold when fewer keywords appear.
 Compact lines are never marked.
 
 ## 6. Scoring and the mix
@@ -591,12 +590,11 @@ and in a render.
 
 ## 7. What v2 does without
 
-v1 stays, as `pipeline=v1`. v2 has none of v1's:
+v2 has none of v1's:
 
 - **`profile_scoring`** and the `|3-80,7-40` score suffixes.
 - **`format_selection`** and the formats.
 - **Per-experience writers** and their validation rounds.
-- **Highlight call.**
 - **`capped_coverage`.**
 - **Two meta requirements** added to every job, "success stories" and
   "concrete examples".
@@ -605,12 +603,11 @@ v1 stays, as `pipeline=v1`. v2 has none of v1's:
 
 - **The pipeline is a library.** Points, selection and fit are pure
   functions of values. The store arrives with the request.
-- **One server, several pipelines.** v1 and v2 are packages side by side in
-  one project (`src/pipeline_v1`, `src/pipeline_v2`), each with its own
-  resources and model roles, each implementing `common.pipeline.Pipeline` and
-  picked by the `pipeline` field of a request. What both use sits in `src/common`: the model layer, logging, errors,
-  the LaTeX renderer and the highlighter. v2 imports nothing
-  from v1. The 0.5 line keeps its own server.
+- **One server, any pipeline.** `src/pipeline_v2` has its own resources and
+  model roles, implements `common.pipeline.Pipeline` and is picked by the
+  `pipeline` field of a request. What it is built on sits in `src/common`: the
+  model layer, logging, errors, the LaTeX renderer and the highlighter. The 0.5
+  line keeps its own server.
 - **No hidden global state.** The mix and the page geometry are arguments.
 - **Contracts.** Unchanged. The store's pydantic model lives in the v2 pipeline:
   the client stores and sends the store's files without reading them.
@@ -620,8 +617,9 @@ v1 stays, as `pipeline=v1`. v2 has none of v1's:
 
 ## 9. Evaluation
 
-- **Thorough runs decide,** v1 against v2, on the same day with the same judge.
-  Literal coverage is scored on both v1's key points and v2's allocation.
+- **Thorough runs decide.** No thorough run of v1 against v2 is recorded;
+  one now needs release 3.2.0, the last with v1. Literal coverage is scored on
+  v2's allocation.
 - **New columns in the evaluation,** checked in code on any CV: pages, the
   career span shown, the headline against the job's title, the summary's length,
   and bullets that refer to another bullet outside a group. Each is a feature
@@ -681,7 +679,7 @@ Then the build, one sub-plan each:
 
 | Step | Code | Output |
 |---|---|---|
-| Repository layout | R | done: one project, with `src/pipeline_v1` (the former pipeline package), `src/cv_server`, the contracts submodule in `src/contracts`, `resources/v1`, `resources/docker` and `terraform/`; v1 unchanged |
+| Repository layout | R | done: one project, with `src/pipeline_v1` (the former pipeline package, since removed), `src/cv_server`, the contracts submodule in `src/contracts`, `resources/v1` (also removed), `resources/docker` and `terraform/`; v1 unchanged |
 | Profile breakdown | S1 | done: the decomposition prompt, the source check, item types; shared context at the experience level; stories by piece of work, with anchors; narrative weights; code in `src/pipeline_v2` |
 | Skill tree | S2 | done: the market list in code (the test set's copies left out), the shape and attach prompts, leaf status in code (proven, weak, ghost), two term lists per node, ghost leaves, the held-out test |
 | Bullet writing | S3 | done: role summary first, ladder, wordings, up to three group views per long story, what each piece leans on and its check, compact lines, skill phrases on strong leaves, summary frames with checks |
@@ -692,9 +690,9 @@ Then the build, one sub-plan each:
 | Page layout | S7 | done: the v2 template with a compact form, a document built from the plan, render and fit; the line model recalibrated; ten dev CVs fit two pages at the first render |
 | Polish | S8 | done: three calls after the plan — a stored wording per slot and a title per experience, the headline and the summary's sentence, the job's missing terms into the summary and bullets under code's guards; older months weigh less in the selection (half-life three years). On ten dev jobs literal coverage goes from 43-45% to 58-61% (v1 62%); connectives, saved edits and the repeat check cut |
 | Highlight | S9 | done: a guard so a terms-in replacement keeps the job terms and the job title it touches; the shared highlighter, unchanged, fed the allocation's requirements, each bullet's proof scores and the items behind it. On ten dev jobs all on 2 pages, about 80 s per CV; the shared prompt tuned at the gate so the bold is whole job keywords only (2 skills, 1-5 bullet phrases) |
-| Serving and release 2.0.0 | S10 | built 2026-11-20, release pending: `/v2` on the server (`/v2/jd/*` and `/v2/letter` run v1); the store built from the client's cache, missing files first; the market list's corpus part shipped as a resource; v1 stays at `/v1` |
+| Serving and release 2.0.0 | S10 | built 2026-11-20, release pending: `/v2` on the server; the store built from the client's cache, missing files first; the market list's corpus part shipped as a resource |
 | Real run | new | one CV from the real profile and a new job, from an empty cache, read step by step |
-| Evaluation | S11 | the new columns; a thorough run of v1 against v2; the reading checks in short sessions |
+| Evaluation | S11 | the new columns; a thorough run of v2; the reading checks in short sessions |
 
 Order: as listed, with Shared server before Bullet review. The store needs no new
 endpoint: protocol 2 already carries the cache items it travels as. What H adds

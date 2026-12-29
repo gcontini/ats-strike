@@ -1,7 +1,7 @@
 """What a pipeline hands a server: things to store, and what runs now.
 
-Both pipelines report through the same two calls, so the server needs one
-kind of :class:`Sink` for either.
+Every pipeline reports through the same two calls, so the server needs one
+kind of :class:`Sink` for any of them.
 """
 
 from __future__ import annotations

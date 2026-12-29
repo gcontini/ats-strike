@@ -27,9 +27,9 @@ Splitting along that line is what makes each half simple:
   the other. A new client mode touches no server code, and a new model role,
   prompt, step or setting touches no client code: the client sends a server
   folder's files and its `[settings]` without reading them.
-- **One client, several pipelines.** A pipeline is a name the client sends with
-  a CV, so the same client writes a v1 and a v2 CV — side by side on one
-  posting, each from its own server folder.
+- **One client, several server folders.** A pipeline is a name the client sends
+  with a CV, so the same client writes a CV from each folder side by side on
+  one posting.
 
 ```mermaid
 flowchart LR
@@ -96,18 +96,16 @@ for the platform probe without a token. Three things to get right:
 
 ## What the client needs to know
 
-A `[servers.<name>]` section of `cv.toml` says it, and only `folder` and `url`
-are required:
+A `[servers.<name>]` section of `cv.toml` says it; `folder`, `url` and
+`pipeline` are required:
 
 ```toml
-[servers.v11]
-folder  = "v11"            # the files this server is sent
-url     = "https://ats-strike.example.run.app"
-token   = "the-bearer-token"
-timeout = 1800             # how long to follow one CV job
-
-[servers.v11.settings]     # forwarded untouched; its meaning is the server's
-pages = 2
+[servers.v2]
+folder   = "v2"             # the files this server is sent
+url      = "https://ats-strike.example.run.app/v3"
+pipeline = "v2"             # the server's pipeline that writes the CV
+token    = "the-bearer-token"
+timeout  = 1800             # how long to follow one CV job
 ```
 
 That, and the protocol number `/healthz` reports, is the entire coupling.

@@ -38,15 +38,15 @@ def test_the_pack_and_the_job_reach_the_pipeline_apart_and_as_bytes(client, shar
 
 
 def test_a_sub_folder_and_accents_survive_in_a_name(client, shared):
-    parts = files(pack={"cache/pool.json": b"[]", "señal/ç.txt": b"x"}, job={"steps/key_points.json": b"[]"})
+    parts = files(pack={"cache/pool.json": b"[]", "señal/ç.txt": b"x"}, job={"steps/plan.json": b"[]"})
     analyse(client, parts)
     pack, job, _ = handed(shared)
     assert set(pack) == {"cache/pool.json", "señal/ç.txt"}
-    assert set(job) == {"steps/key_points.json"}
+    assert set(job) == {"steps/plan.json"}
 
 
 def test_the_settings_are_forwarded_untouched(client, shared):
-    settings = {"pages": 2, "extra_body": {"cv": {"temperature": 0.4}}, "unknown": [1]}
+    settings = {"extra_body": {"letter": {"temperature": 0.4}}, "unknown": [1]}
     analyse(client, files(job={"job_description.txt": "x"}), settings=json.dumps(settings))
     assert handed(shared)[2] == settings
 
@@ -83,12 +83,12 @@ def test_too_many_files_are_refused_before_any_is_read(client, shared):
 
 def test_an_oversized_file_is_a_413(client, app_state, shared):
     big = b"x" * (app_state.settings.max_part_bytes + 1)
-    response = analyse(client, files(pack={"sys_prompt_cv_body.txt": big}))
+    response = analyse(client, files(pack={"sys_prompt_allocate.txt": big}))
     assert response.status_code == 413
     assert shared.calls == []
 
 
-@pytest.mark.parametrize("sent", ["not json", "[0.9]", '"pages"'])
+@pytest.mark.parametrize("sent", ["not json", "[0.9]", '"text"'])
 def test_settings_that_are_not_a_json_object_are_a_400(client, shared, sent):
     response = analyse(client, files(job={"job_description.txt": "x"}), settings=sent)
     assert response.status_code == 400

@@ -7,7 +7,7 @@ import pytest
 from common.errors import BadPartError, MissingPartError
 from common.files import extra_bodies, jd_text
 
-CV_ROLES = ("cv", "highlight")
+ROLES = ("compile", "highlight")
 
 
 def test_the_posting_is_needed():
@@ -20,14 +20,14 @@ def test_an_undecodable_byte_in_the_posting_is_replaced():
 
 
 def test_each_call_takes_only_its_own_roles():
-    settings = {"extra_body": {"cv": {"top_p": 0.9}, "analysis": {"temperature": 0}, "nobody": {"x": 1}}}
-    assert extra_bodies(settings, CV_ROLES) == {"cv": {"top_p": 0.9}}
+    settings = {"extra_body": {"compile": {"top_p": 0.9}, "analysis": {"temperature": 0}, "nobody": {"x": 1}}}
+    assert extra_bodies(settings, ROLES) == {"compile": {"top_p": 0.9}}
     assert extra_bodies(settings, ("analysis",)) == {"analysis": {"temperature": 0}}
-    assert extra_bodies({}, CV_ROLES) == {}
+    assert extra_bodies({}, ROLES) == {}
 
 
 def test_unknown_settings_are_ignored():
-    assert extra_bodies({"temperature": 2, "mix": {}}, CV_ROLES) == {}
+    assert extra_bodies({"temperature": 2, "mix": {}}, ROLES) == {}
 
 
 @pytest.mark.parametrize(
@@ -39,4 +39,4 @@ def test_unknown_settings_are_ignored():
 )
 def test_an_extra_body_that_is_not_an_object_is_a_bad_part(settings):
     with pytest.raises(BadPartError, match="extra_body"):
-        extra_bodies(settings, CV_ROLES)
+        extra_bodies(settings, ROLES)

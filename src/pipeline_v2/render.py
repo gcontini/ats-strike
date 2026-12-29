@@ -51,7 +51,7 @@ def render(
 ) -> Rendered:
     """Render ``plan`` with ``varnish``'s choices and the highlight's ``marks``; while over the page
     limit, fit one step and render again. ``data`` (the candidate's name, contact, languages,
-    place) goes over the document, as in v1. The headline falls back to the profile's first title."""
+    place) goes over the document. The headline falls back to the profile's first title."""
     title = (profile.get("job_title") or [""])[0]
 
     def build(p: Plan) -> Tuple[Dict[str, Any], RenderResult]:

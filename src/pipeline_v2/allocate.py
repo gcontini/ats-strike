@@ -1,6 +1,6 @@
 """The allocation: a job description's requirements placed on the competence tree, in one call on ``allocate``.
 
-The prompt is v1's JD evaluation with a PLACEMENT block appended (``sys_prompt_allocate.txt``);
+The prompt is a JD evaluation with a PLACEMENT block appended (``sys_prompt_allocate.txt``);
 code appends the tree, one line per node: id, name, aliases, counts-as terms. The reply is the
 JD's requirements, each with a node and a relation. It is taken as text and parsed here
 (:func:`~.pool.json_object`); one that does not parse goes back once with the fault, then fails.

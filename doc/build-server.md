@@ -23,7 +23,7 @@ way.
 flowchart TB
     subgraph s1["stage 1 — build (uv:python3.12-bookworm-slim)"]
         L1["pyproject.toml · uv.lock<br/>+ the contracts' pyproject"] --> L2["uv sync --frozen --no-dev<br/>--no-install-project<br/>--no-install-local"]
-        L2 --> L3["src · resources/v1 · v2 · shared"]
+        L2 --> L3["src · resources/v2 · shared"]
         L3 --> L4["uv sync --frozen --no-dev --no-editable<br/>→ /app/.venv"]
     end
     subgraph s2["stage 2 — runtime (python:3.12-slim-bookworm)"]
@@ -79,8 +79,11 @@ cd resources/docker && docker compose up --build
 The published image is on Docker Hub:
 
 ```bash
-docker run -d -p 8080:8080 -e MODEL_API_KEY=... \
-  -e MODEL_API_KEY2=... -e MODEL_BASE_URL2=https://api.deepseek.com lmstch/ats-strike:latest
+docker run -d -p 8080:8080 \
+  -e MODEL_API_KEY2=... -e MODEL_BASE_URL2=https://api.deepseek.com \
+  -e MODEL_API_KEY3=... -e MODEL_BASE_URL3=https://api.openai.com/v1 \
+  -e MODEL_API_KEY4=... -e MODEL_BASE_URL4=https://<workspace>.maas.aliyuncs.com/compatible-mode/v1 \
+  lmstch/ats-strike:latest
 ```
 
 `:latest` and `:x.y.z` are pushed by the release workflow, not by hand — see
@@ -91,45 +94,41 @@ stay where the client you handed out expects it.
 
 ### The provider
 
-Three model roles, one provider, one API key. The endpoint is declared once in
-the `[provider]` table of `resources/models.toml`; the key comes from the
-environment.
+The endpoint is declared once in the `[provider]` table of each `models.toml`
+(`resources/shared/`, `resources/v2/`); the keys come from the environment. A
+model that sets `use_alternate_provider = N` calls `MODEL_API_KEY<N>` /
+`MODEL_BASE_URL<N>`. The shipped roles use `2` (DeepSeek's own API), `3`
+(OpenAI) and `4` (an Alibaba Model Studio workspace): the server builds every
+role at startup and does not start without all three.
 
 ```bash
-MODEL_API_KEY=sk-...
-MODEL_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
+MODEL_API_KEY2=sk-...
+MODEL_BASE_URL2=https://api.deepseek.com
+MODEL_API_KEY3=sk-...
+MODEL_BASE_URL3=https://api.openai.com/v1
+MODEL_API_KEY4=sk-...
+MODEL_BASE_URL4=https://<workspace>.maas.aliyuncs.com/compatible-mode/v1
 ```
 
 Any OpenAI-compatible endpoint works — OpenAI, OpenRouter, DeepSeek, a local
-Ollama. Switching providers is replacing those two values; `models.toml`
-names the same two variables and does not need to change.
-
-A model that sets `use_alternate_provider = 2` calls a second endpoint,
-from `MODEL_API_KEY2` / `MODEL_BASE_URL2`, instead; `3` uses
-`MODEL_API_KEY3` / `MODEL_BASE_URL3`, and so on. The shipped six CV steps all
-use `2`, DeepSeek's own API (`https://api.deepseek.com`): the server builds
-every role at startup and does not start without those two. Pipeline 2.0's
-`compile` role (the store, once per profile) and `varnish` role (the CV's finishing calls) use `4`, so the
-server needs `MODEL_API_KEY4` / `MODEL_BASE_URL4` as well.
+Ollama. Switching providers is replacing those values; `models.toml` names the
+same variables and does not need to change.
 
 Per-role overrides need no rebuild either, for any key of a role:
 
-- `ATS_V1_<ROLE>_<FIELD>` for `JD_EVALUATION`, `PROFILE_SCORING`,
-  `FORMAT_SELECTION`, `CV` (the body), `DUTIES` (the experiences), `VALIDATION`
-  and `HIGHLIGHT`;
 - `ATS_V2_<ROLE>_<FIELD>` for `COMPILE`, `REVIEW`, `ALLOCATE`, `VARNISH`,
   `HEADLINE` and `HIGHLIGHT`;
 - `ATS_SHARED_<ROLE>_<FIELD>` for `DETECT`, `ANALYSIS` and `LETTER`.
 
 ```bash
-ATS_V1_CV_MODEL=qwen-max
-ATS_V1_CV_TEMPERATURE=0.2
-ATS_V1_CV_THINKING=off            # auto | on | off
-ATS_V1_CV_REASONING_EFFORT=high   # any string the provider accepts
-ATS_V1_CV_API=responses           # chat_completions | responses
-ATS_V1_CV_MODEL_PROVIDER=deepseek # standard | deepseek
-ATS_V1_CV_EXTRA_BODY={"thinking_budget": 4000}   # JSON; replaces the whole table
-ATS_V1_CV_USE_ALTERNATE_PROVIDER=2  # MODEL_API_KEY2 / MODEL_BASE_URL2
+ATS_V2_VARNISH_MODEL=qwen-max
+ATS_V2_VARNISH_TEMPERATURE=0.2
+ATS_V2_VARNISH_THINKING=off            # auto | on | off
+ATS_V2_VARNISH_REASONING_EFFORT=high   # any string the provider accepts
+ATS_V2_VARNISH_API=chat_completions    # chat_completions | responses
+ATS_V2_VARNISH_MODEL_PROVIDER=standard # standard | deepseek
+ATS_V2_VARNISH_EXTRA_BODY={"thinking_budget": 4000}   # JSON; replaces the whole table
+ATS_V2_VARNISH_USE_ALTERNATE_PROVIDER=4  # MODEL_API_KEY4 / MODEL_BASE_URL4
 ATS_SHARED_LETTER_TEMPERATURE=    # empty sends no temperature (OpenAI's reasoning models reject one)
 ATS_SHARED_LETTER_EXTRA_BODY={}   # no enable_search, for an endpoint without DashScope's
 ```
@@ -141,14 +140,13 @@ declares is what is sent. The comments in `models.toml` list the known traps.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `MODEL_API_KEY` | — | The provider key. Without it the server does not start |
-| `MODEL_BASE_URL` | DashScope intl. | The OpenAI-compatible endpoint |
-| `MODEL_API_KEY<N>` / `MODEL_BASE_URL<N>` | — | Key/endpoint N (2, 3, …), for models with `use_alternate_provider = N`. As shipped, 2 is required: DeepSeek, for the CV steps |
+| `MODEL_API_KEY` / `MODEL_BASE_URL` | — | Endpoint 1, for models with no `use_alternate_provider`; none as shipped |
+| `MODEL_API_KEY<N>` / `MODEL_BASE_URL<N>` | — | Key/endpoint N (2, 3, …), for models with `use_alternate_provider = N`. As shipped, 2, 3 and 4 are required |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | Where uvicorn listens |
 | `WEB_CONCURRENCY` | `1` | uvicorn worker processes. **Keep it at 1** per work root |
 | `ATS_KEEPALIVE` | `75` | uvicorn keep-alive timeout, seconds |
 | `ATS_API_TOKEN` | unset | Bearer token clients must send. **Unset means no auth** |
-| `ATS_RESOURCES` | baked in | Directory of replacement prompts / template / `models.toml`, in the sub-folders `v1/` and `shared/` |
+| `ATS_RESOURCES` | baked in | Directory of replacement prompts / `models.toml` for the shared calls, in the sub-folder `shared/` |
 | `ATS_WORK_DIR` | system temp | Where CV sessions are kept, one directory of events each. Scratch space is always local temp |
 | `ATS_SESSION_TTL_DAYS` | `1` | Days a session nobody acknowledged is kept after its last event |
 | `ATS_MAX_CONCURRENT_JOBS` | `10` | Requests in flight; the rest get `429` |
@@ -159,16 +157,13 @@ declares is what is sent. The comments in `models.toml` list the known traps.
 
 ### Prompts and the template
 
-The prompts and `resume.tex.jinja` ship inside the image. To change them
-permanently, mount a directory with your versions and set `ATS_RESOURCES` to
-it; v1 reads its files from its `v1/` sub-folder, laid out as `resources/v1`
-(`my-resources/v1/sys_prompt_cv_body.txt`, `my-resources/v1/models.toml`, …),
-and detect, analysis and letter read theirs from `shared/`, laid out as
-`resources/shared`.
-Anything missing there falls back to the built-in copy; the highlight prompt
-is shared by every pipeline and is not read from there. To change them for one
-request, send them in the pack — that is what the client does with every file
-in its server folder.
+The prompts and `resume.tex.jinja` ship inside the image. To change those of
+detect, analysis and letter permanently, mount a directory with your versions
+and set `ATS_RESOURCES` to it; they are read from its `shared/` sub-folder, laid
+out as `resources/shared`. Anything missing there falls back to the built-in
+copy. The pipeline's prompts and template are not read from there. To change any
+of them for one request, send them in the pack — that is what the client does
+with every file in its server folder.
 
 ```bash
 docker run -p 8080:8080 --env-file .env \
@@ -186,10 +181,10 @@ uv run pytest                   # every package, plus the integration test
 ```
 
 The LaTeX-dependent tests skip themselves when `pdflatex` is absent. Nothing
-in the suite calls a model: `tests/pipeline_v1/pipeline_helpers.py` wires a real
+in the suite calls a model: `tests/common/pipeline_helpers.py` wires a real
 `ModelSelector` to a fake HTTP transport, so request assembly, structured
 output, retries and usage logging are all the production code paths.
-`tests/pipeline_v1/golden/cv_golden.tex` pins the whole render — an escaping
+`tests/common/golden/cv_golden.tex` pins the whole render — an escaping
 regression is otherwise invisible until someone reads a bad PDF.
 
 ## Deploying
@@ -213,9 +208,9 @@ That is the one thing to plan around.
   the client reconnects after a cut, but some platforms restart the instance
   on a timeout.
 - **Size for the compiles, not the waiting.** Ten jobs in flight is the
-  default; each is mostly idle on the provider — up to ten calls at once,
-  for the steps that score or write one item each — but each also compiles
-  LaTeX once, or a few times when it has to be trimmed.
+  default; each is mostly idle on the provider — several calls at once while
+  a store is built — but each also compiles LaTeX once, or a few times when it
+  has to be cut to fit.
 - **Scaling.** A running job lives in the instance that started it: run one
   instance.
 - **Cold starts** build an HTTP client per model role and read the prompts.

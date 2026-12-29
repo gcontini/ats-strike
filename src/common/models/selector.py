@@ -2,7 +2,7 @@
 
 :meth:`ModelSelector.call_llm` sends a system prompt and a conversation to a
 role and returns the reply as the type asked for: a pydantic model, ``bool``
-(YES/NO), ``str``, or a JSON ``list`` or ``dict``.
+(YES/NO), ``str``, or a JSON object (``dict``).
 :meth:`ModelSelector.call_tools` asks for the reply as calls of one tool and
 returns their arguments. A reply that is empty, cut off by the token cap or not
 that type is retried, with what was wrong appended to the conversation, up to
@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Type, TypeVar
@@ -61,8 +61,7 @@ class Usage:
     """What model calls cost: every attempt counts, failed ones included.
 
     Handed to :meth:`ModelSelector.call_llm` rather than returned by it,
-    because a call that ends in an exception has still been paid for. A
-    step's cost is ``usage - mark``, where ``mark`` is a copy taken before it.
+    because a call that ends in an exception has still been paid for.
     """
 
     calls: int = 0
@@ -70,9 +69,6 @@ class Usage:
     thinking_tokens: int = 0
     output_tokens: int = 0  # the visible reply; thinking is counted apart
     seconds: float = 0.0
-
-    def __sub__(self, other: "Usage") -> "Usage":
-        return Usage(*(getattr(self, f.name) - getattr(other, f.name) for f in fields(self)))
 
 
 def _describe(error: Exception) -> str:
@@ -144,7 +140,7 @@ class ModelSelector:
         role's ``structured_output`` method. ``json_mode`` puts no schema in
         the request, so LangChain's format instructions carry it in the
         system prompt instead. Any other type is the plain chat model: a JSON
-        ``list`` or ``dict`` is asked for by the prompt, and parsed here.
+        object (``dict``) is asked for by the prompt, and parsed here.
         """
         key = (role, output_type)
         if key not in self._wrapped:
@@ -357,16 +353,15 @@ class ModelSelector:
             if word not in ("YES", "NO"):
                 return None, reply, "- expected YES or NO"
             return word == "YES", reply, None
-        if output_type in (list, dict):
-            # LangChain's JSON output parser, as adapticv-ai used it: a fence
-            # around the JSON, or text before the fence, is fine.
+        if output_type is dict:
+            # LangChain's JSON output parser: a fence around the JSON, or text
+            # before the fence, is fine.
             try:
                 value = parse_json_markdown(reply)
             except ValueError as e:
                 return None, reply, _describe(e)
-            if not isinstance(value, output_type):
-                kind = "list" if output_type is list else "object"
-                return None, reply, f"- it is not a JSON {kind}"
+            if not isinstance(value, dict):
+                return None, reply, "- it is not a JSON object"
             return value, reply, None
         return reply, reply, None
 

@@ -1,6 +1,6 @@
 """Pipeline 2.0's face: :class:`PipelineV2`, the only thing a server calls.
 
-As v1's: every call takes the request's files in memory — the **pack** (every file of a client's
+Every call takes the request's files in memory — the **pack** (every file of a client's
 server folder), the **job** (the posting and what an earlier run stored) and the **settings** — and
 hands its outputs to a :class:`Sink` as they are ready. Nothing here knows HTTP, sessions or where
 a client keeps its files. Log lines and model-call costs flow through the active
@@ -26,7 +26,7 @@ deleted; per-job prompts (``allocate``, ``varnish_compose``, ``varnish_headline`
 ``highlight``) apply on the next CV. A pack's ``resume.tex.jinja`` replaces the shipped template the
 same way, in a CV and in a render.
 
-Every expected failure leaves as a :class:`PipelineError` with a ``kind``, as v1's do.
+Every expected failure leaves as a :class:`PipelineError` with a ``kind``.
 """
 
 from __future__ import annotations

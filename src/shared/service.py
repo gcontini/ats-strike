@@ -16,7 +16,7 @@ from common.errors import provider_errors
 from common.files import Files, extra_bodies, jd_text, json_file, text_file
 from common.models import ModelSelector, build_selector
 
-from .defaults import DEFAULTS
+from . import defaults
 from .jd_validator import JDValidator
 from .letter_generator import LetterGenerator
 
@@ -39,12 +39,12 @@ class SharedService:
 
     def __init__(self, *, llm: ModelSelector) -> None:
         self.llm = llm
-        self.letter_prompt = DEFAULTS.text(LETTER_PROMPT_FILE)
+        self.letter_prompt = defaults.text(LETTER_PROMPT_FILE)
 
     @classmethod
     def build(cls) -> "SharedService":
         """``models.toml`` and the environment, once at startup."""
-        return cls(llm=build_selector(DEFAULTS.path("models.toml"), "shared", MODEL_ROLES))
+        return cls(llm=build_selector(defaults.path("models.toml"), "shared", MODEL_ROLES))
 
     def models(self) -> Dict[str, str]:
         """The model per role."""

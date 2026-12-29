@@ -165,9 +165,9 @@ the rows below are its JD-analysis runs. Settings named in the old keys:
 | OpenAI (`use_alternate_provider = 3`) | `gpt-6-luna` | `api = responses`, `reasoning_effort = xhigh`, `thinking = auto`, `temperature = 1`; set in the `ats-strike` Terraform deploy by `ATS_LETTER_API = responses` | **unconfirmed** | 2026-10-22 | Not yet applied or run. `models.toml` ships Chat Completions for this role. A bare `/v1/responses` call with the deploy's provider-3 key on 2026-10-22 returned 200 `completed` (13 in / 5 out); it did not go through ats-strike. |
 | DashScope | `qwen3.8-flash` (shipped) | `thinking = on`, `reasoning_effort = max`, `temperature = 0.4`, `extra_body = { enable_search = true }` | **unconfirmed** | 2026-10-08 | Current `models.toml`; split out of `summary`. |
 
-### The six CV steps (`jd_evaluation`, `profile_scoring`, `format_selection`, `cv`, `validation`, `highlight`)
+### The six CV steps (`jd_evaluation`, `profile_scoring`, `format_selection`, `cv`, `validation`, `highlight`) — retired
 
-Since 2026-10-20 a CV is written in adapticv-ai's six steps, one role each.
+Retired with pipeline v1. From 2026-10-20 it wrote a CV in adapticv-ai's six steps, one role each.
 The rows here are adapticv-ai's own bench of 2026-10-19 on the ten quick JDs
 of `tests/cv_quality/` (in [ats-integration-tests](https://github.com/gcontini/ats-integration-tests)) — the same prompts, called through `ChatOpenAI` from
 that project, not through ats-strike — and ats-strike's shipped setting. Each row
@@ -181,11 +181,11 @@ for `profile_scoring` and medium for the other five, no temperature.
 | DeepSeek, native (adapticv-ai) | `deepseek-v4-pro` | the same | **works** | 2026-10-19 | 20–25 calls, 9.7–13.4 min, 282k–354k tokens. The validators made replacements through the tool calls. |
 | OpenAI (provider 3, adapticv-ai) | `gpt-6.1-sol` | Chat Completions, reasoning efforts as above | **works** | 2026-10-19 | 20–22 calls, 2.2–3.1 min, 71k–81k tokens. Tool calls with `reasoning_effort = medium` on Chat Completions: the validators made replacements. |
 
-### cv (CV writing)
+### cv (CV writing) — retired
 
-Until 2026-10-20 this role wrote the whole CV in one call, to the
-`TailoredCVData` schema, in the generate → review → condense loop. It now
-writes the body and each experience in the six-step pipeline above. The
+Retired with pipeline v1. Until 2026-10-20 this role wrote the whole CV in one call, to the
+`TailoredCVData` schema, in the generate → review → condense loop; then it
+wrote the body and each experience in the six-step pipeline above. The
 2026-11-08 rows are the body prompt alone, replayed on the frozen step
 artifacts of five ats-strike-data CVs (Hitachi, Klarna, Nysa, T.A.I., Abbott),
 then validated with the shipped `validation` role. Each model ran with the old
@@ -231,8 +231,9 @@ pipeline's `validation` role replaces it.
 
 ### highlight (the `**bold**` pass)
 
-Since 2026-10-20 the highlight is the last of the six CV steps, with
-adapticv-ai's prompt; the last row below is the old loop's.
+From 2026-10-20 the highlight was the last of v1's six CV steps, with
+adapticv-ai's prompt, which pipeline 2.0 still ships as its own; the last row
+below is the old loop's.
 
 | Provider | Model | Settings | Status | Date | Notes |
 |---|---|---|---|---|---|

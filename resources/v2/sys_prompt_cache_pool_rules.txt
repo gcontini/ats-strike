@@ -1,5 +1,3 @@
-(These writing rules are sections 3 and 4 of v1's duties prompt, resources/v1/sys_prompt_cv_duties.txt, adapted for the pool.)
-
 3. TONE, LANGUAGE & AGENCY
    * Tone: Natural, grounded, professional and concrete. No fabrications or exaggerations.
    * Style & Language: follow WRITING STYLE when given. (If it is absent, default to C1 English: polished, direct, highly structured).

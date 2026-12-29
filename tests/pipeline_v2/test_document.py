@@ -120,8 +120,8 @@ def test_a_small_document_renders_and_fits(parts, tmp_path):
         template_source=(resources_dir() / "resume.tex.jinja").read_text(encoding="utf-8"),
         assets={"candidate_signature.png": (EXAMPLE_CANDIDATE / "candidate_signature.png").read_bytes()},
         work_dir=tmp_path,
-        page_limit=1,
     )
+    renderer.page_limit = 1
     slots = {s: 3 for s in ("e0.s01", "e0.s02", "e1.s01", "e1.s02", "e2.s01", "e2.s02")}
     plan = plan_of(ctx, {0: "full", 1: "full", 2: "compact"}, slots)
     out = render(plan, ctx, PROFILE, pool, data, renderer)

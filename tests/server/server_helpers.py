@@ -20,7 +20,7 @@ from common.pipeline import Pipeline
 POSTING = "Job posting. " * 120
 
 #: The form field that names the stand-in pipeline.
-V1 = {"pipeline": "v1"}
+V2 = {"pipeline": "v2"}
 
 #: Where a model call logs its line, so the run must carry it.
 logger = logging.getLogger("common.models")
@@ -83,7 +83,7 @@ class StubPipeline(_Stub, Pipeline):
     def __init__(self) -> None:
         super().__init__()
         self.outputs = [
-            Out("CV", "step", "steps/key_points.json", '[{"id": 1}]'),
+            Out("CV", "step", "steps/plan.json", '[{"id": 1}]'),
             Out("CV", "step", "cv.json", '{"name": "Jordan"}'),
             Out("CV", "cv", "cv.pdf", b"%PDF-1.7 \x00\xff"),
         ]
@@ -163,7 +163,7 @@ def a_job(text: str = POSTING, **more) -> list:
 def start_cv(
     client,
     *,
-    pipeline: str = "v1",
+    pipeline: str = "v2",
     request_id: Optional[str] = None,
     parts: Optional[list] = None,
     settings: Optional[dict] = None,

@@ -1,18 +1,32 @@
 # Model configuration of the calls no pipeline owns
 # =================================================
-# The same keys as resources/v1/models.toml, which documents each of them;
-# only the roles differ, and every table is named [models.shared_<role>].
+# ats-strike calls one model per job. Every models.toml has the same keys,
+# documented here; resources/v2/models.toml holds the CV pipeline's roles.
+# Every table is named [models.<group>_<role>], here [models.shared_<role>].
 # Every role calls [provider], unless it sets use_alternate_provider = N
-# (N >= 2): then MODEL_API_KEY<N> / MODEL_BASE_URL<N>.
+# (N >= 2): then [provider]'s variable names with N appended, e.g.
+# MODEL_API_KEY2 / MODEL_BASE_URL2 for 2. Any OpenAI-compatible endpoint
+# works: point base_url (or base_url_env) at it and set each model's `model`
+# to whatever your account has access to.
 #
 #   detect    JD detection: is the clipboard a job posting at all?
 #   analysis  the JD analysis
 #   letter    the cover letter
 #
-# Every key of a table can be overridden with an env var,
-# ATS_SHARED_<ROLE>_<FIELD> (ATS_SHARED_ANALYSIS_MODEL,
-# ATS_SHARED_LETTER_EXTRA_BODY, ...), as in v1. A client can do the same per
-# request for analysis and letter, with extra_body.<role> in its settings.
+# Docker: every key of a table can be overridden with an env var, without
+# touching this file: ATS_SHARED_<ROLE>_<FIELD> (ATS_SHARED_ANALYSIS_MODEL,
+# ATS_SHARED_LETTER_EXTRA_BODY, ...). An empty value drops the key, as if it
+# were not declared here; _EXTRA_BODY is JSON and replaces the whole table.
+# See .env.example.
+#
+# A client can do the same per request for analysis and letter, with
+# extra_body.<role> in its settings. It supersedes ALL of the role's settings
+# below — temperature, thinking, reasoning_effort, max_output_tokens,
+# extra_body: only the model, the endpoint and what the client sent go out.
+#
+# Nothing checks that a combination makes sense for your endpoint: what a
+# table declares is what is sent, and a request the endpoint refuses fails on
+# its first call. The known traps are listed under the keys below.
 
 [provider]
 api_key_env  = "MODEL_API_KEY"
@@ -20,6 +34,40 @@ base_url_env = "MODEL_BASE_URL"
 
 [defaults]
 timeout_seconds = 600
+
+# --- Per-model settings -------------------------------------------------
+# model           (required) model name sent to the endpoint
+# model_provider  "standard" (default: DashScope — Qwen and the DeepSeek models
+#                 it hosts — OpenAI, OpenRouter, any OpenAI-compatible
+#                 endpoint) | "deepseek" (DeepSeek's own api.deepseek.com)
+# api             "chat_completions" (default) | "responses". DashScope's
+#                 Responses endpoint ignored thinking budgets and stalled past
+#                 600 s (2026-09-27); the Responses API has no presence_penalty,
+#                 so a client that sends one fails there
+# structured_output  how a JSON reply is asked for: "json_mode" (default; JSON
+#                 but no schema — ats-strike puts the schema in the system prompt)
+#                 | "json_schema" (strict schema in the request) |
+#                 "function_calling" (a forced tool call). Native DeepSeek
+#                 refuses a forced tool call while thinking, and turns
+#                 json_schema into one: use json_mode there unless thinking = "off"
+# temperature     sampling temperature; omit to use the provider default. DeepSeek
+#                 ignores it, and presence_penalty, while thinking
+# thinking        "auto" (send nothing — the provider decides, and the right
+#                 value for endpoints without a thinking switch, e.g. OpenAI)
+#                 | "on" | "off". The switch is the provider's own:
+#                 enable_thinking (standard), thinking: {type} (deepseek)
+# reasoning_effort  any string the provider accepts, sent as given (e.g. "low",
+#                 "high"); omit for the provider default. Don't set it beside a
+#                 thinking_budget on an endpoint that takes only one of them
+# max_output_tokens  cap on the reply, thinking included; overrides
+#                 [defaults].max_output_tokens. Omitted in both, the provider's
+#                 own default applies
+# extra_body      provider-specific request fields, sent as given, e.g.
+#                 { thinking_budget = 6000 } (a cap on thinking tokens) or
+#                 { enable_search = true } (DashScope's server-side web search)
+# use_alternate_provider  which provider to call; default 1 ([provider]).
+#                 N >= 2 calls MODEL_API_KEY<N> / MODEL_BASE_URL<N> instead;
+#                 those are needed only when some model uses them
 
 # Small and cheap: answers YES or NO to "is this a job description?". Runs on
 # every clipboard change that passes the free structural checks, so it gets

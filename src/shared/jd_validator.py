@@ -21,17 +21,17 @@ from typing import Any, Mapping, Optional
 from common.models import ModelSelector
 from common.observability import stage
 
-from .defaults import DEFAULTS
+from . import defaults
 from .schemas import JDAnalysis, JDDetection
 
 logger = logging.getLogger("shared.jd")
 
 #: The contract with the model for :meth:`JDValidator.analyze`, shipped as
 #: ``resources/shared/sys_prompt_analysis.txt`` alongside the letter's prompt.
-JD_SYSTEM_PROMPT = DEFAULTS.text("sys_prompt_analysis.txt")
+JD_SYSTEM_PROMPT = defaults.text("sys_prompt_analysis.txt")
 
 #: The detection prompt, shipped as ``resources/shared/sys_prompt_jd_detect.txt``.
-DETECT_PROMPT = DEFAULTS.text("sys_prompt_jd_detect.txt")
+DETECT_PROMPT = defaults.text("sys_prompt_jd_detect.txt")
 
 
 class JDValidator:

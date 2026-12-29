@@ -3,7 +3,7 @@
 The server is the protocol and nothing else, so it is tested against a
 :class:`StubPipeline` and a :class:`StubShared` that record what they were
 handed and answer with canned values: no key, no network, no model, no LaTeX.
-The real ones are tested in ``tests/pipeline_v1``, ``tests/pipeline_v2`` and
+The real ones are tested in ``tests/pipeline_v2`` and
 ``tests/shared``, and server, pipeline and client together in the
 ats-integration-tests repository's ``tests/test_integration.py``.
 """
@@ -35,7 +35,7 @@ def app_state(stub, shared, tmp_path) -> AppState:
     settings = Settings(work_root=tmp_path)
     return AppState(
         settings=settings,
-        pipelines={"v1": stub},
+        pipelines={"v2": stub},
         shared=shared,
         job_slots=BoundedSemaphore(settings.max_concurrent_jobs),
     )

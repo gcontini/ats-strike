@@ -31,10 +31,10 @@ from .errors import LatexCompileError, LatexTimeoutError
 
 logger = logging.getLogger(f"{LOGGER_ROOT}.render")
 
-#: Default template name; the source itself always comes from the caller.
+#: The name the template is loaded under; its source always comes from the caller.
 TEMPLATE_NAME = "resume.tex.jinja"
 
-#: The CV must fit this many pages; over it, the generator drops a duty and renders again.
+#: The CV must fit this many pages; over it, the pipeline cuts and renders again.
 PAGE_LIMIT = 2
 
 DEFAULT_LATEX_TIMEOUT = 120.0
@@ -70,22 +70,19 @@ class CVRenderer:
         self,
         *,
         template_source: str,
-        template_name: str = TEMPLATE_NAME,
         assets: Optional[Mapping[str, bytes]] = None,
         work_dir: Path,
         latex_timeout: float = DEFAULT_LATEX_TIMEOUT,
-        page_limit: int = PAGE_LIMIT,
     ) -> None:
-        self.template_name = template_name
         self.assets = dict(assets or {})
         self.work_dir = Path(work_dir)
         self.latex_timeout = latex_timeout
-        self.page_limit = page_limit
+        self.page_limit = PAGE_LIMIT
 
         # A fresh environment per renderer: the template is per-request input,
         # so a shared or cached one would serve someone else's template.
         self.jinja_env = Environment(
-            loader=DictLoader({template_name: template_source}),
+            loader=DictLoader({TEMPLATE_NAME: template_source}),
             block_start_string=r"\BLOCK{",
             block_end_string="}",
             variable_start_string=r"\VAR{",
@@ -176,7 +173,7 @@ class CVRenderer:
         """Render the template into LaTeX source. Pure: no files, no compile."""
         data = self._sanitize_obj(dict(context))
         try:
-            return self.jinja_env.get_template(self.template_name).render(**data)
+            return self.jinja_env.get_template(TEMPLATE_NAME).render(**data)
         except TemplateError as exc:
             raise LatexCompileError(f"template error: {type(exc).__name__}: {exc}", stage="render") from exc
 
@@ -279,8 +276,8 @@ class CVRenderer:
 def check_pdf_pages(pdf_path: Path, limit: int = PAGE_LIMIT) -> Dict[str, Any]:
     """Page count plus, when it is too long, how much spilled past the limit.
 
-    Only measures. What to cut is the generator's to decide: a duty at a
-    time, until the page count fits.
+    Only measures. What to cut is the pipeline's to decide, until the page
+    count fits.
 
     The count is of *text* lines, so it understates the overflow: an image or
     vertical space that moved past the limit counts for nothing.
@@ -311,4 +308,4 @@ def check_pdf_pages(pdf_path: Path, limit: int = PAGE_LIMIT) -> Dict[str, Any]:
     return result
 
 
-__all__ = ["CVRenderer", "RenderResult", "check_pdf_pages", "TEMPLATE_NAME", "PAGE_LIMIT"]
+__all__ = ["CVRenderer", "RenderResult", "check_pdf_pages", "PAGE_LIMIT"]

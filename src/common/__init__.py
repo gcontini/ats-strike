@@ -13,8 +13,6 @@ outside the scratch directory it is handed.
 - ``sink`` — :class:`Sink`, the base class of what a pipeline reports to, and the
   :class:`Output` it is handed.
 - ``files`` — a request's files and settings, read.
-- ``defaults`` — :class:`Defaults`: a package's shipped files, or a deployment's
-  copies of them.
 - ``errors`` — the failures a pipeline raises, each with a kind and a stage.
 - ``parsing`` — a rejected reply, logged short.
 - ``highlight`` — :class:`Highlighter`: a CV's keywords marked bold, its

@@ -2,26 +2,82 @@
 
 from __future__ import annotations
 
+import copy
+import json
 import logging
 import shutil
 from datetime import date
 from pathlib import Path
 
 import pytest
+from pipeline_helpers import EXAMPLE_CANDIDATE
 
 from common.cv_renderer import CVRenderer, check_pdf_pages
 from common.errors import LatexCompileError, LatexTimeoutError
+from pipeline_v2 import resources_dir
 
-from pipeline_helpers import GOLDEN
+GOLDEN = Path(__file__).parent / "golden"
 
 needs_latex = pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex not installed")
 
+#: Plain, valid CV content — no escaping edge cases — as the template reads it.
+SAMPLE_CV = dict(
+    company_name="Globex",
+    job_title="Staff Platform Engineer",
+    summary="Engineer with 12 years of experience building distributed systems.",
+    skills=["Kubernetes", "Terraform", "Go", "PostgreSQL", "AWS", "Observability"],
+    certifications=[],
+    experiences=[
+        {
+            "title": "Principal Platform Engineer",
+            "company": "Northwind Logistics",
+            "location": "Lisbon, Portugal",
+            "dates": "March 2022 -- Present",
+            "project_name": "Freight tracking",
+            "role_summary": "Platform team owning freight event ingestion.",
+            "duties": ["Owned the **event ingestion** architecture."],
+        },
+        {
+            "title": "Senior SRE",
+            "company": "Meridian Health",
+            "location": "Barcelona, Spain",
+            "dates": "August 2018 -- February 2022",
+            "project_name": None,
+            "role_summary": "Reliability lead for a clinical records platform.",
+            "duties": ["Designed multi-region failover."],
+        },
+        {
+            "title": "Backend Engineer",
+            "company": "Cobalt Analytics",
+            "location": "Berlin, Germany",
+            "dates": "May 2014 -- July 2018",
+            "project_name": None,
+            "role_summary": "Backend work on a customer-facing analytics product.",
+            "duties": ["Built a Go query engine."],
+        },
+    ],
+)
+
 
 @pytest.fixture
-def renderer(bundle, tmp_path) -> CVRenderer:
+def fixture_document() -> dict:
+    """A document whose strings exercise every escaping rule."""
+    raw = json.loads((GOLDEN / "cv_fixture.json").read_text())
+    return {**raw["cv"], **raw["candidate"]}
+
+
+@pytest.fixture
+def sample_document() -> dict:
+    """One flat namespace: what the model wrote, your own data over the top."""
+    data = json.loads((EXAMPLE_CANDIDATE / "candidate_data.json").read_text())
+    return {**copy.deepcopy(SAMPLE_CV), **data}
+
+
+@pytest.fixture
+def renderer(tmp_path) -> CVRenderer:
     return CVRenderer(
-        template_source=bundle.template_source,
-        assets=bundle.assets,
+        template_source=(resources_dir() / "resume.tex.jinja").read_text(encoding="utf-8"),
+        assets={p.name: p.read_bytes() for p in resources_dir().glob("*.png")},
         work_dir=tmp_path,
     )
 

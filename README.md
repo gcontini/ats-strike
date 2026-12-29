@@ -16,10 +16,10 @@ Produces an honest CV that you can actually defend in a job interview. Though yo
 
 Features:
 - **Analyses** the Job Description you select against your profile — match score, salary, skills, gaps (optional).
-- **Writes** an honest CV tailored to the posting: every item of your profile is
-  scored against the posting's key points, the CV is written from the best ones and
-  checked against your profile for invented claims, the least useful duties are cut
-  until it fits two pages, and the matching keywords are highlighted.
+- **Writes** an honest CV tailored to the posting: your profile is compiled once
+  into bullets reviewed against it for invented claims, the ones that prove what the
+  posting asks for are chosen and fitted to two pages, and the matching keywords are
+  highlighted.
 - **Renders** real LaTeX to a PDF, and optionally a cover letter.
 - It can watch your **clipboard** or a **folder** for  multiple generation, or run **once** on a single file.
 
@@ -59,12 +59,14 @@ other installed locally — the client talks to the server over HTTP.
 
 ```bash
 docker run -d -p 8080:8080 \
-  -e MODEL_API_KEY=... \
   -e MODEL_API_KEY2=... -e MODEL_BASE_URL2=https://api.deepseek.com \
+  -e MODEL_API_KEY3=... -e MODEL_BASE_URL3=https://api.openai.com/v1 \
+  -e MODEL_API_KEY4=... -e MODEL_BASE_URL4=https://<workspace>.maas.aliyuncs.com/compatible-mode/v1 \
   lmstch/ats-strike:latest
 ```
 
-The second key is DeepSeek's: the six steps that write a CV run there.
+As shipped the server needs three keys — DeepSeek, OpenAI and an Alibaba Model
+Studio workspace — and does not start without them.
 
 Any OpenAI-compatible provider works — see
 [`doc/server.md`](doc/server.md) for the other providers and the full
@@ -74,17 +76,16 @@ environment table. `curl localhost:8080/healthz` should report `pdflatex: true`.
 [ats-strike-client](https://github.com/gcontini/ats-strike-client)'s
 [releases page](https://github.com/gcontini/ats-strike-client/releases): unpack
 `ats-strike-client-x.y.z.tar.gz` (or the `.zip`) into a folder of its own. Your
-files live in a *server folder* beside the binary — `v11/`, say — holding your
+files live in a *server folder* beside the binary — `v2/`, say — holding your
 `candidate_profile.json`, `candidate_data.json` and `candidate_preferences.md`
-(the archive's `v11/` holds a fictional set to start from); a `cv.toml` says
-where that server is and which folder it is sent:
+(the archive's `v2/` holds a fictional set to start from); a `cv.toml` says where that server is and which folder it is sent:
 
 ```toml
 # cv.toml
-[servers.v11]
-folder   = "v11"
+[servers.v2]
+folder   = "v2"
 url      = "http://localhost:8080/v3"
-pipeline = "v1"
+pipeline = "v2"
 ```
 
 ```bash
@@ -94,30 +95,16 @@ pipeline = "v1"
 Copy a job posting to your clipboard; ats-strike checks and analyses it, asks
 you when the analysis is unsure whether to apply, and writes the CV into
 `~/applications/CV/<day>/<Company>_<Title>/`. `watch` and `submit` work the
-same way against files instead of the clipboard. Add a second section
-and `--server_ver v11 --server_ver v2` writes one CV with each, side by side,
-into the same job folder — the client's
+same way against files instead of the clipboard. Add a second section, with a
+folder of its own, and naming both with `--server_ver` writes one CV with each,
+side by side, into the same job folder — the client's
 [README](https://github.com/gcontini/ats-strike-client/blob/main/client/README.md)
 covers the modes, configuration, and the output layout.
 
-**Pipeline 2.0** runs on the same server. Give it a server folder of
-its own — `v2/`, say — holding copies of `candidate_profile.json`,
-`candidate_data.json` and `candidate_signature.png` (and
-`candidate_preferences.md` if it is your only server: the posting's analysis
-reads it), and a section with `pipeline = "v2"`:
-
-```toml
-[servers.v2]
-folder   = "v2"
-url      = "http://localhost:8080/v3"
-pipeline = "v2"
-```
-
-The first time, v2 builds a *store* from your profile: about 26 minutes of
-model calls, so the first job takes that much longer. The server sends each
-piece back as it is done, into `v2/cache/`. Nothing notices a change to your profile: after you edit it,
-delete `v2/cache/`. A pipeline only writes the CV: the posting check, the
-analysis and the cover letter are the same for both.
+The first time, the server builds a *store* from your profile: about 26 minutes
+of model calls, so the first job takes that much longer. It sends each piece back
+as it is done, into `v2/cache/`. Nothing notices a change to your profile: after
+you edit it, delete `v2/cache/`.
 
 ## Architecture
 

@@ -1,26 +1,17 @@
-"""Fixtures of the pipeline 2.0 tests.
-
-They share v1's test double: :class:`FakeLLM`, a real ``ModelSelector`` over a
-fake transport, from ``tests/pipeline_v1/pipeline_helpers.py``.
-"""
+"""Fixtures of the pipeline 2.0 tests, on the common test double: ``tests/common/pipeline_helpers.py``."""
 
 from __future__ import annotations
 
 import json
-import sys
 from datetime import date
-from pathlib import Path
 
 import pytest
+from pipeline_helpers import EXAMPLE_CANDIDATE, FakeLLM
+from v2_helpers import cut
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipeline_v1"))
-
-from pipeline_helpers import EXAMPLE_CANDIDATE, FakeLLM  # noqa: E402
-from v2_helpers import cut  # noqa: E402
-
-from pipeline_v2 import ROLES, ItemCompiler, Items, resources_dir  # noqa: E402
-from pipeline_v2.store import DutyWeight, ExperienceItems, Item, Story  # noqa: E402
-from pipeline_v2.tree_store import Node, Tree, with_leaves  # noqa: E402
+from pipeline_v2 import ROLES, ItemCompiler, Items, resources_dir
+from pipeline_v2.store import DutyWeight, ExperienceItems, Item, Story
+from pipeline_v2.tree_store import Node, Tree, with_leaves
 
 
 @pytest.fixture

@@ -75,7 +75,7 @@ nav:
   - ats-strike: index.md
   - How it works:
       - Architecture: architecture.md
-      - The CV pipeline: cv-pipeline.md
+      - CV pipeline 2.0: CV-PIPELINE-V2.md
   - Using it:
       - The client: https://github.com/gcontini/ats-strike-client/blob/main/doc/client.md
       - Running the two halves apart: deployment.md

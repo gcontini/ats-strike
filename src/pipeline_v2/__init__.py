@@ -1,9 +1,8 @@
 """ats-strike's CV pipeline 2.0: a store compiled once per profile, and a CV per job from it.
 
-A library, as v1 is: it takes its inputs in memory and returns its outputs; no HTTP, no
-contracts, and no configuration read except at build time. It is built on :mod:`common` (the
-models, the observability, the errors) and imports nothing from ``pipeline_v1``. Served as
-``pipeline=v2``.
+A library: it takes its inputs in memory and returns its outputs; no HTTP, no contracts,
+and no configuration read except at build time. It is built on :mod:`common` (the models,
+the observability, the errors). Served as ``pipeline=v2``.
 
 - ``facade`` — :class:`PipelineV2`, the only thing a server calls: the store completed from the
   pack's ``cache/``, then the CV for one job; and a render of an edited CV.
@@ -19,7 +18,7 @@ models, the observability, the errors) and imports nothing from ``pipeline_v1``.
 - ``pool`` — :class:`PoolWriter`: everything a CV prints from the experiences, written once — per
   story a ladder of bullets and, for a long story, groups; per experience a role summary and a
   compact line; for the profile, skill phrases and summary frames.
-- ``pool_review`` — :class:`PoolReviewer`: v1's duties validation of the pool, one experience at a
+- ``pool_review`` — :class:`PoolReviewer`: the pool validated against the profile, one experience at a
   time; code refuses a replacement that adds printed lines to a piece, and moves a bullet to the
   rung it fills.
 - ``allocate`` — :class:`Allocator`: a job description's requirements placed on the tree in one

@@ -1,8 +1,8 @@
 """``models.toml`` in, one :class:`ModelSpec` per role out.
 
 A role's table is named after its pipeline, ``[models.<pipeline>_<role>]``
-(``[models.v1_cv]``). Every key of it can be overridden by an env var named
-``ATS_<PIPELINE>_<ROLE>_<FIELD>`` (``ATS_V1_CV_TEMPERATURE``), so a Docker
+(``[models.v2_compile]``). Every key of it can be overridden by an env var named
+``ATS_<PIPELINE>_<ROLE>_<FIELD>`` (``ATS_V2_COMPILE_TEMPERATURE``), so a Docker
 deployment can tune a role without editing the file. An empty value drops the
 key, as if the table never declared it; ``ATS_<PIPELINE>_<ROLE>_EXTRA_BODY``
 is JSON.
@@ -79,7 +79,7 @@ def _overridden(name: str, table: Dict[str, Any]) -> Dict[str, Any]:
 def load_model_config(path: Path, pipeline: str, roles: Iterable[str]) -> ModelConfig:
     """Parse the ``models.toml`` at ``path``; the tables read are ``[models.<pipeline>_<role>]``.
 
-    Each pipeline passes its own file, its own name (``v1``) and its own roles.
+    Each pipeline passes its own file, its own name (``v2``) and its own roles.
     """
     raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
     return ModelConfig(

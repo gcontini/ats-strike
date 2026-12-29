@@ -1,7 +1,7 @@
-"""The pool's review: v1's duties validation, one experience at a time, on the ``review`` role.
+"""The pool's review: each experience's pieces validated against the profile, on the ``review`` role.
 
 Each experience is one review, all of them side by side (LangGraph ``Send``). The model is shown
-the profile's experience as the evidence (EXPERIENCE), as v1 and the S0 probe showed it, and every
+the profile's experience as the evidence (EXPERIENCE), as the S0 probe showed it, and every
 piece written from it (GENERATED EXPERIENCE): the role summary, and as numbered duties the compact
 line, every ladder bullet and every group bullet, their ids in ``duty_ids``. It reports each
 fault as a ``replace_in_duties`` call; code applies it and asks again, until a round calls nothing
@@ -39,7 +39,7 @@ logger = logging.getLogger("pipeline_v2.pool_review")
 
 ROLE = "review"
 STAGE = "Bullet review"
-#: Rounds per experience, as v1's validation. After the last one the pool keeps the last edits.
+#: Rounds per experience. After the last one the pool keeps the last edits.
 MAX_ROUNDS = 5
 
 

@@ -9,12 +9,10 @@ path dependency:
 ```
 src/contracts/     cv_contracts  — pydantic models + envelope + the free JD guess
 src/cv_server/     cv_server     — stateless FastAPI service: the protocol
-src/pipeline_v1/   pipeline_v1   — the CV pipeline: its steps, prompts and validation
-src/pipeline_v2/   pipeline_v2   — CV pipeline 2.0, beside v1
+src/pipeline_v2/   pipeline_v2   — the CV pipeline (2.0)
 src/shared/        shared        — what is in no pipeline: detect, analysis, letter
 src/common/        common        — what they are built on: the Pipeline interface, models, observability, renderer
-resources/v1/                    — the pipeline's prompts, schemas, template, models.toml
-resources/v2/                    — pipeline 2.0's prompts, template and models.toml
+resources/v2/                    — the pipeline's prompts, template and models.toml
 resources/shared/                — the prompts and models.toml of detect, analysis, letter
 ```
 
@@ -31,13 +29,11 @@ global state); this file is the file map and the day-to-day commands.
 ## Components (file map)
 
 **`src/contracts/src/cv_contracts/`** — the wire format, nothing else
-- `payloads.py` — `CVStatus` (`status`: one of the six steps, `jd_evaluation`
-  … `highlight`; `detail`: one line about the step before, no history),
+- `payloads.py` — `CVStatus` (`status`: the step that is starting; `detail`:
+  one line about the step before, no history),
   `RenderedCV` (`tex`, `pdf_base64`, `document`), `CoverLetter`,
   `ServerStatus`. The CV document is a raw flat dict with no schema — what the
-  models wrote with your `candidate_data` merged over the top. What the writer
-  is asked for is described by the two JSON schemas in `resources/v1/`,
-  not here.
+  models wrote with your `candidate_data` merged over the top.
 - `jd.py` — `JDAnalysis` (the analysis endpoint's output), `JDDetection`
   (`is_job_description: bool`, nothing else — the reason lives in the log,
   not the reply).
@@ -75,25 +71,6 @@ job's session is the only thing kept
 - `api/errors.py` — maps `PipelineError`/`ValidationError`/`openai.APIError`
   to a status and an `ok:false` envelope; never echoes the provider body.
 
-**`src/pipeline_v1/`** — everything that makes a CV; no HTTP
-- `cv_generator.py` — `CVGenerator`: adapticv-ai's six steps as a
-  LangGraph `StateGraph` — `jd_evaluation` → `profile_scoring` →
-  `format_selection` → `cv` → `validation` → `highlight` — with `Send` for
-  the calls a step makes side by side (one per profile list, per experience),
-  then a render that drops the duties worth least until the CV fits.
-  Returns `(document, tex, pdf, summary)`. Pure library code — inputs in
-  memory, outputs returned, nothing read from a configured path; progress and
-  step results leave through injected `progress(status, detail)` and
-  `artifact(name, data)` callbacks, not a file.
-- `cv_review.py` — the validation loop: the model reports each
-  violation as a `replace_in_body`/`replace_in_duties` tool call (schemas
-  only), the code applies it and asks again, up to 5 rounds per document.
-- `bundle.py` — `ResourceBundle` (impersonal: prompts, the writer's two
-  schemas, template, image assets keyed by file name — built once at startup,
-  `with_overrides()` per request) vs. `CandidateInputs` (personal: profile
-  and candidate data — always per-request, never cached). Only
-  the template reads the candidate data; no model is shown it.
-
 **`src/shared/`, `resources/shared/`** — `SharedService`: what is the same
 whatever the pipeline; no HTTP
 - `jd_validator.py`, `letter_generator.py` — the posting check and analysis,
@@ -103,12 +80,12 @@ whatever the pipeline; no HTTP
 - `pipeline.py` — `Pipeline`, the abstract class each pipeline implements:
   `build`, `info`, `cv`, `render`.
 - `models/` — `ModelSelector`: one LangChain chat model per role
-  (`shared`'s `detect`/`analysis`/`letter`; v1's six CV steps; v2's `compile`,
-  `review`, `allocate`, `varnish` and `highlight`; tables `[models.shared_<role>]` / `[models.v1_<role>]` / `[models.v2_<role>]`, env `ATS_SHARED_…` / `ATS_V1_…` / `ATS_V2_…`) from the `models.toml` it is passed
-  (`resources/shared/`, `resources/v1/`, `resources/v2/`), built by the role's `model_provider`
+  (`shared`'s `detect`/`analysis`/`letter`; the pipeline's `compile`,
+  `review`, `allocate`, `varnish`, `headline` and `highlight`; tables `[models.shared_<role>]` / `[models.v2_<role>]`, env `ATS_SHARED_…` / `ATS_V2_…`) from the `models.toml` it is passed
+  (`resources/shared/`, `resources/v2/`), built by the role's `model_provider`
   (`standard.py` on `ChatOpenAI`, `deepseek.py` on `ChatDeepSeek`), and two
   methods: `call_llm(role, type, system_prompt, messages)`, which returns a
-  pydantic model, `bool`, `str` or a JSON `list`/`dict`, and
+  pydantic model, `bool`, `str` or a JSON object (`dict`), and
   `call_tools(role, tool, …)`, which returns the arguments of the tool calls
   a reply made; both retry empty, cut-off or invalid replies (3 calls).
   `with_extra_body({role: body})` is a request's `<role>_extra_body`, which
@@ -120,8 +97,7 @@ whatever the pipeline; no HTTP
   `LogEntry`s for the run. A CV job's `Run` has a `sink` — its session's
   append — and a running `total`; other requests' lines go to stdout only.
 - `highlight.py` — `Highlighter`: the CV's keywords bold, its stacks italic
-  (its prompt is the calling pipeline's: `resources/v1/` or `resources/v2/`
-  `sys_prompt_highlight.txt`).
+  (its prompt is the calling pipeline's `sys_prompt_highlight.txt`).
 - `cv_renderer.py` — `CVRenderer`: Jinja (`\VAR{}`/`\BLOCK{}`
   delimiters, `DictLoader` built fresh per request since the template can be
   client-supplied) → `pdflatex`, sandboxed (`-no-shell-escape`,
@@ -130,19 +106,12 @@ whatever the pipeline; no HTTP
 - `errors.py`, `parsing.py` — the failures a pipeline raises (each with a
   kind and a stage), and a rejected reply logged short.
 
-**`src/pipeline_v2/`, `resources/v2/`** — CV pipeline 2.0, beside
-v1 and taking only `common`: a store compiled once per profile (items,
+**`src/pipeline_v2/`, `resources/v2/`** — the CV pipeline, taking
+only `common`: a store compiled once per profile (items,
 competence tree, pool and its review) and, per job description, the
 allocation of its requirements on the tree, the selection of what the
 CV shows (code only), the varnish (picks, headline and sentence, the job's
-missing terms in), the highlight (`common`'s, fed v2's inputs) and its render to two pages, with its own prompts, template and `models.toml`. `pipeline=v2` (`pipeline_v2.PipelineV2`); the store travels as `CACHE` items in the client's `cache/`.
-
-**`resources/v1/`** — v1's impersonal defaults baked into the image: its
-prompts, `resume.tex.jinja`, `models.toml`, a blank `candidate_signature.png`
-(the one image the stock template includes; a request's own images are merged
-over the defaults by file name).
-Packaged as `pipeline_v1.resources` (see `pyproject.toml`) so
-`importlib.resources` still finds it despite living outside `src/`.
+missing terms in), the highlight (`common`'s, fed the pipeline's inputs) and its render to two pages, with its own prompts, template and `models.toml`. `pipeline=v2` (`pipeline_v2.PipelineV2`); the store travels as `CACHE` items in the client's `cache/`.
 
 **Shared**
 - `examples/candidate/` — a fictional profile/data/preferences/image set,
@@ -188,8 +157,7 @@ Packaged as `pipeline_v1.resources` (see `pyproject.toml`) so
   second gate for the LaTeX compile — it is fast enough not to need one.
 - **Every pydantic reply is re-validated.** The schema is shown in the prompt
   or requested via `response_format`, and the reply is parsed by pydantic; a
-  `ValidationError` is fed back to the model rather than trusted. The CV
-  steps' JSON replies are parsed and type-checked only, as adapticv-ai does.
+  `ValidationError` is fed back to the model rather than trusted.
 
 ## Conventions
 
@@ -199,12 +167,12 @@ Packaged as `pipeline_v1.resources` (see `pyproject.toml`) so
 - LLM access via LangChain, to any OpenAI-compatible endpoint — one provider, one API key
   (`MODEL_API_KEY`/`MODEL_BASE_URL`; see `.env.example`), declared once in
   the `[provider]` table of
-  each `models.toml` (`resources/shared/`, `resources/v1/`, `resources/v2/`). A role with `use_alternate_provider = N`
+  each `models.toml` (`resources/shared/`, `resources/v2/`). A role with `use_alternate_provider = N`
   (N ≥ 2) calls provider N instead (`MODEL_API_KEY<N>`/`MODEL_BASE_URL<N>`).
   The roles each declare only
   model name and generation settings; provider-specific fields go in
   `extra_body`, sent as given, and nothing checks them. Any key can be
-  overridden per role via `ATS_<V1|V2|SHARED>_<ROLE>_<FIELD>` env vars (an empty value
+  overridden per role via `ATS_<V2|SHARED>_<ROLE>_<FIELD>` env vars (an empty value
   drops the key; `EXTRA_BODY` is JSON).
 - `%`-style lazy logging args, never f-strings inside `logger.*` — sanitized
   LaTeX can reach a log line and a literal `%` would break the formatter.
@@ -237,7 +205,7 @@ docker run --rm -p 8080:8080 --env-file .env ats-strike-server
 ```
 
 `pdflatex`-dependent tests skip themselves when it is not on `PATH`.
-`tests/pipeline_v1/pipeline_helpers.py` wires a real `ModelSelector` to a fake HTTP
+`tests/common/pipeline_helpers.py` wires a real `ModelSelector` to a fake HTTP
 transport (`FakeLLM`), so request assembly, structured output and retries
 stay under test with no network call.
 
@@ -246,7 +214,7 @@ stay under test with no network call.
 - No test may need an API key, a network socket, or a terminal.
 - Fake at the transport boundary, not above it — inside `ModelSelector` —
   so the code that assembles a request is what actually runs under test.
-- `tests/pipeline_v1/golden/cv_golden.tex` pins the whole render byte-for-byte; an
+- `tests/common/golden/cv_golden.tex` pins the whole render byte-for-byte; an
   escaping regression is otherwise invisible until someone reads a bad PDF.
 - ats-integration-tests' `tests/test_integration.py` is the one place client
   and server run together; keep it passing before touching either side's

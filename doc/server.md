@@ -10,7 +10,7 @@ server folder, and is thrown away when it ends. There is no database and no
 user accounts.
 
 `cv_server` speaks [protocol 3](protocol.md) — request reading, auth, sessions,
-the event stream. A pipeline, `pipeline_v1` or `pipeline_v2`, makes the CV, and
+the event stream. A pipeline (`pipeline_v2`) makes the CV, and
 `shared` checks and analyses the posting and writes the letter. The protocol
 knows no prompt, role or step, so the same `cv_server` runs in front of every
 pipeline.
@@ -56,20 +56,23 @@ settings below already wired.
 
 The server calls one model per job. The endpoint is declared once, in the
 `[provider]` table of each `models.toml`; the key itself comes from the
-environment. A role that sets `use_alternate_provider = 2` calls a second
-endpoint instead — as shipped, the six steps of a CV, on DeepSeek's own API:
+environment. A role that sets `use_alternate_provider = N` calls endpoint N
+instead. As shipped the roles use 2, 3 and 4, and the server builds every role
+at startup, so it needs all three:
 
 ```bash
-MODEL_API_KEY=sk-...
-MODEL_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
 MODEL_API_KEY2=sk-...
 MODEL_BASE_URL2=https://api.deepseek.com
+MODEL_API_KEY3=sk-...
+MODEL_BASE_URL3=https://api.openai.com/v1
+MODEL_API_KEY4=sk-...
+MODEL_BASE_URL4=https://<workspace>.maas.aliyuncs.com/compatible-mode/v1
 ```
 
 Any OpenAI-compatible endpoint works — OpenAI, OpenRouter, DeepSeek, a local
-Ollama. Switching providers is just replacing those two values in
-`.env`; `models.toml`'s `[provider]` table names the same two variables and
-doesn't need to change.
+Ollama. Switching providers is just replacing those values in `.env`;
+`models.toml`'s `[provider]` table names the same variables and doesn't need
+to change.
 
 
 | Role | What it does | Shipped as |
@@ -77,14 +80,14 @@ doesn't need to change.
 | `detect` | JD detection, a one-word YES/NO | `deepseek-flash` (provider 2), thinking **off**, 1000 max output tokens |
 | `analysis` | JD analysis | `gpt-6-luna` (provider 3), Responses API, pro mode, `xhigh` effort |
 | `letter` | Cover letters | `gpt-6-luna` (provider 3), `xhigh` effort |
-| `jd_evaluation` | A CV's key points, from the posting | `deepseek-flash` (provider 2), medium effort |
-| `profile_scoring` | Your profile scored against them, one list at a time | the same, high effort |
-| `format_selection` | The CV format, the experiences and their duties | the same, medium effort |
-| `cv` | Writing the CV body, and each experience on its own | the same, medium effort |
-| `validation` | Checking them against your profile, as replacements | the same, medium effort |
-| `highlight` | The `**bold**`/`*italic*` keyword pass | the same, medium effort |
+| `compile` | The store, once per profile | `qwen3.8-max` (provider 4), thinking on, 8000 thinking tokens |
+| `review` | Checking the store's bullets against your profile | `deepseek-flash` (provider 2), medium effort |
+| `allocate` | The posting's requirements placed on your competences | `qwen3.8-flash` (provider 4), thinking on, temperature 0 |
+| `varnish` | Composing the bullets, and the posting's terms into them | `gpt-6.2-sol` (provider 3), Responses API, high effort |
+| `headline` | The headline and the summary's sentence | `qwen4-max` (provider 4), temperature 0.9 |
+| `highlight` | The `**bold**`/`*italic*` keyword pass | `gpt-6.1-terra` (provider 3), Responses API, medium effort |
 
-See [the CV pipeline](cv-pipeline.md) for what the six steps do.
+See [CV pipeline 2.0](CV-PIPELINE-V2.md) for what the steps do.
 
 Each key of a role — `model`, `model_provider` (`standard` or `deepseek`),
 `api` (`chat_completions` or `responses`), `structured_output`,
@@ -93,11 +96,11 @@ Each key of a role — `model`, `model_provider` (`standard` or `deepseek`),
 var, without editing `models.toml`. Handy for a Docker deployment:
 
 ```bash
-ATS_V1_CV_MODEL=qwen-max
-ATS_V1_CV_TEMPERATURE=0.2
-ATS_V1_CV_API=responses
-ATS_V1_CV_EXTRA_BODY={"thinking_budget": 4000}
-ATS_V1_CV_USE_ALTERNATE_PROVIDER=2
+ATS_V2_VARNISH_MODEL=qwen-max
+ATS_V2_VARNISH_TEMPERATURE=0.2
+ATS_V2_VARNISH_API=chat_completions
+ATS_V2_VARNISH_EXTRA_BODY={"thinking_budget": 4000}
+ATS_V2_VARNISH_USE_ALTERNATE_PROVIDER=4
 ATS_SHARED_LETTER_EXTRA_BODY={}
 ```
 
@@ -109,10 +112,10 @@ one (OpenAI's reasoning models). Nothing checks that a combination suits your
 endpoint; the comments in `models.toml` list the known traps.
 
 The pattern is `ATS_SHARED_<ROLE>_<FIELD>` for `DETECT`, `ANALYSIS` and
-`LETTER`, and `ATS_V1_<ROLE>_<FIELD>` (`ATS_V2_…` for pipeline 2.0) for
-`JD_EVALUATION`, `PROFILE_SCORING`, `FORMAT_SELECTION`, `CV` (the body), `DUTIES` (the
-experiences), `VALIDATION` and `HIGHLIGHT`; see `.env.example`. A request can do the same for one call with
-`extra_body.<role>` in its `settings`, which replaces every setting of that role.
+`LETTER`, and `ATS_V2_<ROLE>_<FIELD>` for `COMPILE`, `REVIEW`, `ALLOCATE`,
+`VARNISH`, `HEADLINE` and `HIGHLIGHT`; see `.env.example`. A request can do the
+same for one analysis or letter with `extra_body.<role>` in its `settings`,
+which replaces every setting of that role.
 
 Model calls go through LangChain. Setting `LANGSMITH_TRACING` sends every
 prompt — your profile included — to LangSmith; leave it unset unless you mean
@@ -125,7 +128,7 @@ to.
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | Where uvicorn listens |
 | `WEB_CONCURRENCY` | `1` | uvicorn worker processes |
 | `ATS_API_TOKEN` | unset | Bearer token clients must send. **Unset means no auth.** |
-| `ATS_RESOURCES` | baked in | Directory of replacement prompts/template/`models.toml`, in the sub-folders `v1/` and `shared/` |
+| `ATS_RESOURCES` | baked in | Directory of replacement prompts/`models.toml` for the shared calls, in the sub-folder `shared/` |
 | `ATS_WORK_DIR` | system temp | Where CV sessions are kept, one directory of events each |
 | `ATS_SESSION_TTL_DAYS` | `1` | Days a session nobody acknowledged is kept after its last event |
 | `ATS_MAX_CONCURRENT_JOBS` | `10` | Requests in flight; the rest get `429` |
@@ -136,28 +139,22 @@ to.
 
 ### Prompts and the template
 
-The prompts, the two JSON schemas the CV writer is shown and
-`resume.tex.jinja` ship inside the image (`resources/v1/`). To change
-them permanently, mount a directory with your versions and set
-`ATS_RESOURCES` to it; v1 reads its files from its `v1/` sub-folder, laid out
-as `resources/v1`, and detect, analysis and letter from `shared/`, laid out as
-`resources/shared`:
+The prompts and `resume.tex.jinja` ship inside the image. To change those of
+detect, analysis and letter permanently, mount a directory with your versions
+and set `ATS_RESOURCES` to it; they are read from its `shared/` sub-folder,
+laid out as `resources/shared`:
 
 ```text
 $ATS_RESOURCES/
-├── v1/
-│   ├── sys_prompt_cv_body.txt
-│   ├── resume.tex.jinja
-│   └── models.toml
 └── shared/
     ├── sys_prompt_letter.txt
     └── models.toml
 ```
 
-Anything missing there falls back to the built-in copy, the highlight prompt
-(`sys_prompt_highlight.txt`) included: each pipeline ships its own.
-To change any of them for one request, send them in the pack — that is what
-the client does with every file in its server folder.
+Anything missing there falls back to the built-in copy. The pipeline's prompts
+and template are not read from there. To change any of them for one request,
+send them in the pack — that is what the client does with every file in its
+server folder.
 
 ### Auth
 
@@ -180,15 +177,34 @@ The server listens on `http://localhost:8080` by default (see `PORT` and
 ### Pipelines
 
 Every call is under `/v3`. The form field `pipeline` of `POST /v3/cv` and
-`POST /v3/cv/render` picks what makes the CV: `v1` or `v2`. It has no default:
+`POST /v3/cv/render` picks what makes the CV: `v2`. It has no default:
 without it, or with another name, the answer is a `400 bad_part` listing the
 names. The `jd/detect`, `jd/analysis` and `letter` calls are in no pipeline and
 take no such field. `/healthz` names each model role after its pipeline, or
-`shared`: `"v1.cv"`, `"v2.compile"`, `"shared.letter"`.
+`shared`: `"v2.compile"`, `"shared.letter"`.
 
-What each pipeline reads from the pack and from `settings` is in its own page:
-[pipeline v1](cv-pipeline.md#files-and-settings), with what the shared calls
-read, and [CV pipeline 2.0](CV-PIPELINE-V2.md).
+### Files and settings
+
+What the pipeline and the shared calls read from a [protocol](protocol.md)
+request. Anything not named here is ignored.
+
+| Pack file | Becomes |
+|---|---|
+| `candidate_profile.json` | the candidate's profile (JSON object). Needed by analysis, CV, letter |
+| `candidate_data.json` | what the template prints: name, contact details. Needed by CV and letter |
+| `candidate_preferences.md` | your preferences. Needed by analysis |
+| `sys_prompt_<name>.txt` | that prompt: `analysis`, `letter`, or [one of the pipeline's](CV-PIPELINE-V2.md#61-changing-prompts-for-one-request) |
+| `resume.tex.jinja` | the template |
+| top-level `*.png`, `*.jpg`, `*.jpeg` | images, under their own file name, merged over the shipped ones |
+| `cache/items.json`, `cache/tree.json`, `cache/pool.json` | the pipeline's store |
+
+Text is UTF-8 with a BOM stripped; a needed file that is missing is `400
+missing_part`; one that is not UTF-8, not JSON or not a JSON object is `400
+bad_part`. `job_description.txt` is decoded with undecodable bytes replaced.
+
+The only setting read is `extra_body`: role → JSON object, that role's request
+settings for this request, replacing everything `models.toml` gives it. The
+analysis takes `analysis`, the letter `letter`. The pipeline reads no settings.
 
 ### What a request may carry
 
@@ -229,15 +245,17 @@ the last item of a REST reply, when the request made at least one model call.
   payload. Only if those checks pass does it make one small model call. It
   ignores `pack` and `settings`.
 - **`jd/analysis`** makes one small model call. It scores the posting against
-  the pack's `candidate_profile.json` and `candidate_preferences.md`. Its
-  `items` are the request's log lines, with the `Σ` line last.
-- **`cv`**, when it writes a CV, takes minutes of model calls. On v1 that is
-  six steps, followed by a render cut to the page limit. There is no
-  step-level resume: a job that holds only `steps/...` is written again.
+  the pack's `candidate_profile.json` and `candidate_preferences.md`, with up
+  to three calls, the validation error fed back between them. Its `items` are
+  the request's log lines, with the `Σ` line last.
+- **`cv`**, when it writes a CV, takes minutes of model calls, and the first
+  one of a profile builds the store too. A job that holds only `steps/...` is
+  written again.
 - **`cv/render`** makes one `pdflatex` run with the pack's template and images.
   The rendered `.tex` is dated at render time, so rendering yesterday's
   document dates it today.
-- **`letter`** makes one small model call. The job's `analysis.json` makes the
+- **`letter`** makes one small model call, and a second when the letter is not
+  180–450 words of plain ASCII. The job's `analysis.json` makes the
   letter more targeted. It also enables web research about the
   employer, when the endpoint supports it.
 
@@ -246,16 +264,16 @@ curl -F job=@job_description.txt localhost:8080/v3/jd/detect
 curl -F job=@job_description.txt \
      -F pack=@candidate_profile.json -F pack=@candidate_preferences.md \
      localhost:8080/v3/jd/analysis
-curl -F pipeline=v1 -F job=@cv.json -F pack=@resume.tex.jinja localhost:8080/v3/cv/render
-curl -F pipeline=v1 -F job=@cv_edited.tex\;filename=cv.tex     localhost:8080/v3/cv/render
+curl -F pipeline=v2 -F job=@cv.json -F pack=@resume.tex.jinja localhost:8080/v3/cv/render
+curl -F pipeline=v2 -F job=@cv_edited.tex\;filename=cv.tex     localhost:8080/v3/cv/render
 curl -F job=@job_description.txt -F job=@analysis.json \
      -F pack=@candidate_profile.json -F pack=@candidate_data.json \
      localhost:8080/v3/letter
 
-ID=$( (echo v1; cat job_description.txt) | sha256sum | cut -c1-64)
-curl -s -H "X-Request-Id: $ID" -F pipeline=v1 -F job=@job_description.txt \
+ID=$( (echo v2; cat job_description.txt) | sha256sum | cut -c1-64)
+curl -s -H "X-Request-Id: $ID" -F pipeline=v2 -F job=@job_description.txt \
      -F pack=@candidate_profile.json -F pack=@candidate_data.json \
-     -F settings='{"pages": 2}' localhost:8080/v3/cv
+     localhost:8080/v3/cv
 curl -sN localhost:8080/v3/cv/$ID/events      # the job, to its last event
 curl -s -X DELETE localhost:8080/v3/cv/$ID    # once everything is saved
 ```
@@ -278,19 +296,15 @@ curl -s -X DELETE localhost:8080/v3/cv/$ID    # once everything is saved
 
 ### What a CV stores
 
-- **A CV written by v1** stores `step` `cv.json` (the merged
-  document, written with `indent=2` and `ensure_ascii=False`), `step` `cv.tex`
-  and `cv` `cv.pdf`. It also stores each intermediate result as `step`
-  `steps/<name>.json` as soon as it is ready.
-- **A CV written by v2** stores the same three files, plus the
-  job's steps as `steps/<name>.json`. Its store is built once per profile and
+- **A written CV** stores `step` `cv.json` (the merged document, written with
+  `indent=2` and `ensure_ascii=False`), `step` `cv.tex` and `cv` `cv.pdf`, plus
+  the job's steps as `steps/<name>.json`. Its store is built once per profile and
   travels as `CACHE` `step` items: `items.json`, `tree.json` and `pool.json`.
   Each is stored as soon as it is built. `pool.json` is stored again when a
   load puts a bullet on another rung. Every pack sends these files back
   (`cache/items.json`, and so on), and the pipeline builds only the files the
   pack lacks, in that order; a missing `items.json` also builds the tree again, since the leaves are on the items. Nothing checks the store against the profile, so
-  after a profile change you must delete `cache/`. No other pipeline stores a
-  `CACHE` item.
+  after a profile change you must delete `cache/`.
 - **A rendered document** stores `step` `cv.tex` and `cv` `cv.pdf`.
 - **A compiled tex** stores only `cv` `cv.pdf`.
 
@@ -302,7 +316,7 @@ says where the document breaks.
 
 ```json
 {"request_id": "b510f8dff047", "ok": false,
- "error": "model_output [cv.profile_scoring]: profile_scoring: no usable reply in 3 attempts:\n- it is not a JSON list"}
+ "error": "model_output [Job reading]: allocate: no usable reply in 3 attempts:\n- it was empty"}
 ```
 
 | Status | Kind |
@@ -319,14 +333,14 @@ says where the document breaks.
 | `503` | `unavailable` |
 | `504` | `latex_timeout`, `provider_timeout` |
 
-The stage in brackets (`[cv.profile_scoring]`, `[compile]`, `[render]`) says
+The stage in brackets (`[Job reading]`, `[compile]`, `[render]`) says
 where in the pipeline the failure happened. For a CV job, the attempts that led
 there are in the session's log items, including every failed attempt and its
 token cost. For any other request, the server's own log (stdout) has every line
 under the request id.
 
 **Why the CV needs `candidate_data.json`, and the template.** The page limit is
-enforced by actually compiling the CV and counting its pages, removing duties
+enforced by actually compiling the CV and counting its pages, removing bullets
 until it fits. A page count taken with a different template, or with the
 contact block missing, is not the page count of the CV you will send. No model
 is shown `candidate_data.json`: it goes to the renderer and nowhere else.
@@ -386,7 +400,7 @@ the LaTeX log before it goes back.
 | `413` | A file exceeded `ATS_MAX_PART_BYTES` |
 | `422` `latex_compile [compile]` | The template or the `.tex` does not compile. The end of the TeX log follows the error line and says where |
 | `429` with `Retry-After` | All job slots are busy — retry, or raise `ATS_MAX_CONCURRENT_JOBS` |
-| `502` `model_output [cv.<step>]` in an `error` event | The job failed: the model never produced valid output. The session's log items show each failed attempt and its cost |
+| `502` `model_output [<step>]` in an `error` event | The job failed: the model never produced valid output. The session's log items show each failed attempt and its cost |
 | `404` `unknown_request` | No CV session by that id: acknowledged, expired, or never started |
 | `409` `job_not_ready` from `DELETE /v3/cv/{id}` | The job is still running; acknowledge it once its last event is in |
 | `504` | The compile, or the whole run, hit its timeout |
@@ -404,10 +418,10 @@ uv run pytest                             # every package
 
 The LaTeX-dependent tests skip themselves when `pdflatex` is absent. Nothing
 in the suite calls a model. `tests/server` run the protocol against a stub
-pipeline; `tests/pipeline_v1/pipeline_helpers.py` wires a real `ModelSelector`
+pipeline; `tests/common/pipeline_helpers.py` wires a real `ModelSelector`
 to a fake HTTP transport, so request assembly, structured output, retries and
 usage logging are all the production code paths.
 
 The layout is described in `src/cv_server/__init__.py` and
-`src/pipeline_v1/__init__.py`; the rules the code follows are in
+`src/pipeline_v2/__init__.py`; the rules the code follows are in
 `AGENTS.md` at the repository root.

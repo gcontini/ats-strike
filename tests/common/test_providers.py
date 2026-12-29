@@ -47,7 +47,7 @@ def sent(llm, role, output_type=str, reply="ok"):
 
 def test_standard_sends_what_the_role_declares():
     llm = FakeLLM(
-        cv=dict(
+        compile=dict(
             thinking="on",
             reasoning_effort="high",
             max_output_tokens=24500,
@@ -55,7 +55,7 @@ def test_standard_sends_what_the_role_declares():
             extra_body={"thinking_budget": 7500, "enable_search": True},
         )
     )
-    body = sent(llm, "cv")
+    body = sent(llm, "compile")
     assert body["path"] == "/v1/chat/completions"
     assert body["max_completion_tokens"] == 24500
     assert (body["reasoning_effort"], body["temperature"]) == ("high", 0.2)
@@ -64,12 +64,12 @@ def test_standard_sends_what_the_role_declares():
 
 @pytest.mark.parametrize("thinking, switch", [("auto", None), ("off", False)])
 def test_standard_thinking_switch(thinking, switch):
-    assert sent(FakeLLM(cv=dict(thinking=thinking)), "cv").get("enable_thinking") is switch
+    assert sent(FakeLLM(compile=dict(thinking=thinking)), "compile").get("enable_thinking") is switch
 
 
 def test_a_declared_extra_body_key_wins_over_thinking():
-    llm = FakeLLM(cv=dict(thinking="on", extra_body={"enable_thinking": False}))
-    assert sent(llm, "cv")["enable_thinking"] is False
+    llm = FakeLLM(compile=dict(thinking="on", extra_body={"enable_thinking": False}))
+    assert sent(llm, "compile")["enable_thinking"] is False
 
 
 def test_json_schema_sends_the_schema_strict_and_closed():
@@ -151,7 +151,7 @@ def test_responses_api_structured_output_goes_in_text_format():
 
 
 def test_deepseek_thinking_switch():
-    body = sent(FakeLLM(validation=dict(model_provider="deepseek", thinking="on")), "validation")
+    body = sent(FakeLLM(review=dict(model_provider="deepseek", thinking="on")), "review")
     assert body["thinking"] == {"type": "enabled"}
 
 

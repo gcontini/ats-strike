@@ -2,7 +2,7 @@
 the one :meth:`common.cv_renderer.CVRenderer.render_document` takes.
 
 - the profile's fixed parts (education, certifications); the caller lays the candidate's own data
-  (name, contact, languages, place) over the top, as v1 does;
+  (name, contact, languages, place) over the top;
 - the headline: the varnish's, the plan's, or the profile's first title;
 - the summary: the plan's frame with the varnish's keywords filled in, ``<<job_title>>`` filled with the
   headline, and ``<<sentence>>`` with the varnish's sentence (removed without one); or the

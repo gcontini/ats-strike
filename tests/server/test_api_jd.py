@@ -82,12 +82,12 @@ def test_a_log_line_is_dated_levelled_and_staged(client):
 
 
 def test_analysis_hands_the_pipeline_the_pack_the_job_and_the_settings(client, shared):
-    client.post("/v3/jd/analysis", files=a_job(), data={"settings": json.dumps({"pages": 1})})
+    client.post("/v3/jd/analysis", files=a_job(), data={"settings": json.dumps({"unknown": 1})})
     name, pack, job, settings = shared.calls[-1]
     assert name == "analyze"
     assert pack == {"candidate_profile.json": b"{}"}
     assert job == {"job_description.txt": POSTING.encode()}
-    assert settings == {"pages": 1}
+    assert settings == {"unknown": 1}
 
 
 def test_a_missing_file_the_pipeline_needs_is_a_400(client, shared):

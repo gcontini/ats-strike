@@ -10,7 +10,7 @@ because breaking it has a cost we have already paid once.
 - **One job per class.** If you cannot say what a class does in one sentence
   without "and", split it.
 - **One-way dependencies:**
-  `contracts ← cv_server → shared, pipeline_v1, pipeline_v2 → common`.
+  `contracts ← cv_server → shared, pipeline_v2 → common`.
   `shared` and the pipelines never import each other and take only `common`,
   which imports none of them; `tests/test_architecture.py` enforces it.
   `common` is the library everything is built on; `shared` is the calls that
@@ -21,8 +21,8 @@ because breaking it has a cost we have already paid once.
 - **A pipeline only writes CVs**, behind `common.pipeline.Pipeline`. A new one
   is a package that implements it and a line in `PIPELINES`
   (`src/cv_server/api/deps.py`).
-- **The pipeline is a library.** Everything under `common`, `shared`,
-  `pipeline_v1` and `pipeline_v2` takes its inputs in memory and returns its
+- **The pipeline is a library.** Everything under `common`, `shared` and
+  `pipeline_v2` takes its inputs in memory and returns its
   outputs. It reads no configuration, resolves no paths and writes nothing
   outside the scratch directory it is handed. That is what makes it safe to run
   per request.
@@ -68,7 +68,7 @@ because breaking it has a cost we have already paid once.
 - Fake at the boundary, not above it: the test double replaces the HTTP client
   *inside* a real `ModelSelector`, so request assembly, structured-output
   negotiation and usage logging stay under test.
-- `tests/pipeline_v1/golden/cv_golden.tex` pins the whole render. An escaping
+- `tests/common/golden/cv_golden.tex` pins the whole render. An escaping
   regression is otherwise invisible until someone reads a bad PDF.
 - Tests that need `pdflatex` skip themselves; everything else always runs.
 

@@ -1,4 +1,4 @@
-"""The highlight (S9): common's highlighter fed v1-shaped inputs built from a v2 document.
+"""The highlight (S9): common's highlighter fed its inputs built from a v2 document.
 
 No key, no network: S6's hand-made store of three experiences; the fake HTTP client inside a real
 ``ModelSelector`` answers the one highlight call.

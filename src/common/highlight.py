@@ -63,7 +63,7 @@ class Highlighter:
 
     def highlight(self, key_points: Any, resume: dict, evidence: Any, *, usage: Optional[Usage] = None) -> dict:
         """The CV with its markers, on the caller's role. EVIDENCE: for each experience of the CV, the
-        matches of its duties in the profile, with their words. A highlighter that gives no usable answer, or
+        matches of its texts to the key points, with the words that prove them. A highlighter that gives no usable answer, or
         whose endpoint refuses the call, leaves the CV unmarked rather than failing a finished job. ``usage``,
         when given, counts the call."""
         text = f"KEY POINTS:\n{_dumps(key_points)}\n\nCV:\n{_dumps(resume)}\n\nEVIDENCE:\n{_dumps(evidence)}"
