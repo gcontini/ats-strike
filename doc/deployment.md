@@ -135,8 +135,9 @@ are also what the two repositories' test suites check:
 
 ## Four repositories
 
-The two halves are separate repositories, each with its own version and its
-own release:
+The two halves are separate repositories, each with its own release. Their
+versions share a scheme, `<protocol>.<pipelines>.<minor>`, and each counts its
+own minor ([What the version means](release.md#what-the-version-means)):
 
 | Repository | Holds | Releases |
 |---|---|---|

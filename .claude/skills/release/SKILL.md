@@ -1,11 +1,11 @@
 ---
 name: release
-description: Release the 2.0.x server - dispatch the GitHub Release workflow on main with the next patch version, deploy it to the FC function ats-strike with terraform, and point the ats-integration-tests submodule at the new tag. Use when asked to release, publish or deploy a 2.0.x version of ats-strike.
+description: Release the ats-strike server - dispatch the GitHub Release workflow on main with the next version, deploy it to the FC function ats-strike with terraform, and point the ats-integration-tests submodule at the new tag. Use when asked to release, publish or deploy a version of ats-strike.
 ---
 
-# Release the 2.0.x server
+# Release the server
 
-The 2.0.x line only (branch `main`, FC function `ats-strike`). The 0.5.x line
+The main line only (branch `main`, FC function `ats-strike`). The 0.5.x line
 (`fix-0.5.x`, function `ats-strike-v05`) and the client have their own
 releases; do them only when asked.
 
@@ -60,12 +60,19 @@ bump commit and tag; everything else is left in the working tree for the user.
    If the tree is dirty or ahead, stop and ask the user to commit and push.
    If CI is still running, wait for it with `gh run watch <id> -R gcontini/ats-strike --exit-status`.
 
-3. **Version.** Bump only the patch of the highest `v2.*` tag, unless the user
-   names a version (2.0.2 → 2.0.3, never a minor bump on your own):
+3. **Version.** `<protocol>.<pipelines>.<minor>` (`doc/release.md`, "What the
+   version means"). Read the protocol number, the newest pipeline and the
+   highest tag:
 
    ```bash
-   git ls-remote --tags origin | grep -oE 'v2\.[0-9]+\.[0-9]+$' | sort -V | tail -1
+   cd /home/gab/ats-strike && grep '^PROTOCOL' src/contracts/src/cv_contracts/__init__.py
+   grep '^PIPELINES' src/cv_server/api/deps.py
+   git ls-remote --tags origin | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1
    ```
+
+   If the tag already has those first two numbers, add 1 to its minor
+   (3.2.0 → 3.2.1). If not, the version is `<protocol>.<pipelines>.0`: unless
+   the user named it, ask them before dispatching.
 
 4. **Dispatch** and wait (about 3 minutes; run the watch in the background):
 

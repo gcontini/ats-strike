@@ -1,14 +1,14 @@
 name: Release
 
-# The server's version. You type it here; this writes it into the
-# pyproject.toml and the lock, tags it, and builds the image and
-# the docs from that tag. The client is released from its own repository,
-# ats-strike-client, with its own version. See doc/release.md.
+# The server's version, PROTOCOL.PIPELINES.MINOR. You type it here; this
+# writes it into the pyproject.toml and the lock, tags it, and builds the image
+# and the docs from that tag. The client is released from its own repository,
+# ats-strike-client, and counts its own MINOR. See doc/release.md.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "MAJOR.MINOR.PATCH, no leading v"
+        description: "PROTOCOL.PIPELINES.MINOR, such as 3.2.0, no leading v"
         required: true
         type: string
 
@@ -42,7 +42,7 @@ jobs:
         run: |
           set -eu
           echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
-            || { echo "version must be MAJOR.MINOR.PATCH, got '$VERSION'"; exit 1; }
+            || { echo "version must be PROTOCOL.PIPELINES.MINOR, got '$VERSION'"; exit 1; }
           [ "$GITHUB_REF" = refs/heads/main ] \
             || { echo "release from main only, dispatched from $GITHUB_REF"; exit 1; }
           if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null; then

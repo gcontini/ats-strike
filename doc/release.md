@@ -1,18 +1,38 @@
 # Cutting a release
 
 One version for the server, and one thing you type. Actions → **Release** →
-*Run workflow* → `0.3.0` → *Run*. Nothing happens on your machine.
+*Run workflow* → `3.2.0` → *Run*. Nothing happens on your machine.
 
 `.github/workflows/release.yml` writes that number into the pipeline's and
-the server's `pyproject.toml` and `uv.lock`, commits it, tags `v0.3.0`, and
+the server's `pyproject.toml` and `uv.lock`, commits it, tags `v3.2.0`, and
 builds everything from that tag: the server image on Docker Hub and Alibaba,
 this site under its own version, and a release page with the notes.
 
 The client is not part of it: it lives in
-[ats-strike-client](https://github.com/gcontini/ats-strike-client), has its own
-version, and its own Release workflow publishes the executables — see
-[its release page](https://github.com/gcontini/ats-strike-client/blob/main/doc/release.md). A client talks to any server with the same protocol
-number, so the two are released whenever each is ready.
+[ats-strike-client](https://github.com/gcontini/ats-strike-client), and its own
+Release workflow publishes the executables — see
+[its release page](https://github.com/gcontini/ats-strike-client/blob/main/doc/release.md).
+
+## What the version means
+
+The server and the client are both versioned `<protocol>.<pipelines>.<minor>`,
+starting with `3.2.0`:
+
+| Number | What it is | When it changes |
+|---|---|---|
+| protocol | `PROTOCOL` in the contracts package, the number `/healthz` reports | the wire format changes |
+| pipelines | the newest pipeline in `PIPELINES` (`src/cv_server/api/deps.py`): `2` while that is `v2` | a new pipeline is added |
+| minor | a count of releases, from `0` | any release that changes neither of the others |
+
+When the protocol or the pipelines number changes, minor starts again at `0`:
+after `3.2.4`, a `v3` pipeline makes `3.3.0`, and a new protocol makes `4.2.0`.
+
+The first number says what works together: a client talks to any server with
+the same protocol. The server and the client each count their own minor, so
+client `3.2.4` and server `3.2.1` are a normal pair, released whenever each is
+ready.
+
+Versions before `3.2.0` do not follow this scheme.
 
 ## Before the first one
 
@@ -52,15 +72,17 @@ tag and a release; without that block the push is refused with a 403. The
 
 ## Running it
 
-Type the number bare: `0.3.0`, not `v0.3.0`. The tag gets the `v`.
+Type the number bare: `3.2.0`, not `v3.2.0`. The tag gets the `v`.
 
 It refuses, before writing anything, when:
 
 | Refusal | Why |
 |---|---|
-| the version is not `MAJOR.MINOR.PATCH` | the tag and the image tag are both built from it |
+| the version is not three numbers, `PROTOCOL.PIPELINES.MINOR` | the tag and the image tag are both built from it |
 | you dispatched from a branch other than `main` | a release that is not on the main line is a release nobody can reconstruct |
 | `v<version>` is already on the remote | re-releasing a version silently is how two different images end up with one number |
+
+It does not check that the first two numbers match the code.
 
 ## What happens
 
@@ -126,17 +148,18 @@ plus a `versions.json` that the selector in the header reads:
 
 ```text
 gh-pages/
-├── 0.2.0/           one full site per release
-├── 0.3.0/
+├── 3.2.0/           one full site per release
+├── 3.2.1/
 ├── latest/          an alias, moved by --update-aliases
 ├── versions.json    what the selector offers
 └── index.html       redirects / to latest/
 ```
 
-The docs version is the release version, in full — `0.3.0`, not `0.3`. mike's
-own convention is major.minor, so that patches share a docs version, but one
-number for the whole server is worth more here than a shorter selector: a
-tag, an image tag and a docs URL that all read `0.3.0` need no explaining.
+The docs version is the release version, in full — `3.2.0`, not `3.2`. mike's
+own convention is the first two numbers, so that small releases share a docs
+version, but one number for the whole server is worth more here than a shorter
+selector: a tag, an image tag and a docs URL that all read `3.2.0` need no
+explaining.
 
 `mike set-default --push latest` runs on every release. It is idempotent, and
 doing it every time is what lets the first release set the redirect up with no
@@ -153,7 +176,7 @@ misconfiguration.
 |---|---|---|
 | `tag` | nothing — the branch and the tag are pushed with `--atomic`, so they land together or not at all | fix it and dispatch again |
 | a later job, transiently — a runner flake, a registry 5xx | the bump commit and the tag, no release | **Re-run failed jobs**. `tag` is skipped and its `sha` output carries over, so the re-run builds the same commit. |
-| a later job, for a real reason — the image fails its health check, a doc link is dead | the same | the release was never valid. Fix it on `main` and release the next patch number. |
+| a later job, for a real reason — the image fails its health check, a doc link is dead | the same | the release was never valid. Fix it on `main` and release the next minor number. |
 
 `docs` and `image` both publish before `release` does, so a failure after them
 can leave a site and an image for a version that has no release page. Both are
@@ -161,7 +184,7 @@ safe to redo: `mike deploy` overwrites the version's directory, and
 `docker push` overwrites the tag.
 
 The last row is the one that looks wrong and is not. Tags are free, a skipped
-patch number costs nothing, and the alternative — teaching the workflow to
+minor number costs nothing, and the alternative — teaching the workflow to
 delete and re-push its own tag — is a feature nobody asked for that can destroy
 a good release.
 
