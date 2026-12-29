@@ -49,7 +49,7 @@ dev = [{ name = "ruff", specifier = ">=0.17.5" }]
 
 [[package]]
 name = "ats-strike-server"
-version = "3.2.0"
+version = "3.2.1"
 source = { editable = "." }
 dependencies = [
     { name = "ats-strike-contracts" },
