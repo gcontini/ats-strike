@@ -252,6 +252,20 @@ cv-eval lives in [ats-integration-tests](https://github.com/gcontini/ats-integra
 | OpenAI (provider 3 keys) | `gpt-6-luna` | Chat Completions, `reasoning_effort = none`, strict `json_schema`, no temperature | **fails** (for this use) | 2026-11-09 | Tried to strip the company header and footer of the 50 test JDs into `jds/stripped/` by returning the first and last line of the role. The call itself is fine (strict `json_schema`, no thinking, 0.5–2.6k tokens in, 15 out), but a single line range cannot skip a company paragraph that sits between the title and the role: it kept "ABOUT THE COMPANY" and similar blocks in many JDs, and kept a values block or a benefits list at the end of others. All 50 were redone by hand. |
 | DashScope (provider 1) | `text-embedding-v4` | OpenAI-compatible `/embeddings`, default 1024 dimensions | **works** | 2026-11-09 | The cosine of `cv_eval.py score`, on the Singapore workspace host. The same pair embedded three times gave the identical cosine to six decimals. |
 
+### Pipeline 0.5: cv, review and highlight (`resources/v05/models.toml`)
+
+The roles `v05_cv`, `v05_review` and `v05_highlight`, moved here from the 0.5
+line on 2026-12-29 with its settings. The runs are the 0.5 server's own, counted
+from the logs of real jobs; none has run through this server yet.
+
+| Provider | Model | Settings | Status | Date | Notes |
+|---|---|---|---|---|---|
+| DashScope | `qwen4-max` (shipped) | role `cv`: `json_schema` (strict), `thinking = on`, `extra_body = { thinking_budget = 7000 }`, `max_output_tokens = 24500` | **unconfirmed** | 2026-12-07 | Budget lowered from 8000; no logged run with 7000 yet. |
+| DashScope | `qwen4-max` | role `cv`: the same with `thinking_budget = 8000` | **works** | 2026-12-04 | 39 calls in 14 jobs from 2026-12-02: 61 s and 4.7k thinking tokens a call on average. |
+| DashScope | `qwen3.8-max-0902` | role `cv`: `json_schema` (strict), `thinking = on`, `thinking_budget` 9000, then 8000 from 2026-12-01, `max_output_tokens = 24500` | **works** | 2026-12-01 | 112 calls in 54 jobs from 2026-11-17: 111 s and 4.4k thinking tokens a call on average. |
+| OpenAI (`use_alternate_provider = 3`) | `gpt-6.2-sol` (shipped) | role `review`: `api = responses`, `reasoning_effort = high`, `max_output_tokens = 24000`, no temperature, plain text | **works** | 2026-12-04 | 26 calls in 8 jobs from 2026-12-03: 36 s and 1.4k thinking tokens a call on average. No temperature 0 on OpenAI, so each round may draw different violations. |
+| OpenAI (`use_alternate_provider = 3`) | `gpt-6.1-terra` (shipped) | role `highlight`: `api = responses`, `reasoning_effort = medium`, no temperature, `json_mode` | **works** | 2026-12-04 | 47 calls in 39 jobs from 2026-11-17: 25 s a call on average. |
+
 ### Pipeline 2.0: compile, validation and allocate (`resources/v2/models.toml`, not served yet)
 
 The roles of `src/pipeline_v2`, called through `ModelSelector` with v2's own `models.toml`.

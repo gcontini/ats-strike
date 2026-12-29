@@ -1,0 +1,46 @@
+# CV pipeline 0.5 model configuration
+# ===================================
+# The same keys as resources/shared/models.toml, which documents each of them;
+# only the roles differ, and every table is named [models.v05_<role>]. Every role calls [provider], unless it sets
+# use_alternate_provider = N (N >= 2): then MODEL_API_KEY<N> / MODEL_BASE_URL<N>.
+#
+#   cv         writes the CV, once per round
+#   review     the content review of each CV against the candidate's profile
+#   highlight  the **bold**/*italic* keyword pass over the finished CV
+#
+# Every key of a [models.v05_<role>] table can be overridden with an env var,
+# ATS_V05_<ROLE>_<FIELD> (ATS_V05_CV_MODEL, ATS_V05_REVIEW_EXTRA_BODY, ...). A client can replace a role's
+# request settings with extra_body.<role> in its own settings (doc/cv-pipeline-v05.md).
+
+[provider]
+api_key_env  = "MODEL_API_KEY"
+base_url_env = "MODEL_BASE_URL"
+
+[defaults]
+timeout_seconds = 600
+
+# Writes the tailored CV. Thinking is capped so a long reasoning chain cannot eat the output budget and truncate
+# the JSON: max_output_tokens counts the thinking too, so it is the budget plus the room the CV needs.
+[models.v05_cv]
+model             = "qwen4-max"
+structured_output = "json_schema"
+max_output_tokens = 24500
+thinking          = "on"
+extra_body        = { thinking_budget = 7000 }
+
+# Reads the CV against the profile and answers in plain text, one violation per line, "OK" when there is nothing
+# to fix. OpenAI on the Responses API: it takes no temperature, so the reviewer samples, and the prompt's "from
+# attempt 2 onward" mindset is what makes the loop settle.
+[models.v05_review]
+model                  = "gpt-6.2-sol"
+use_alternate_provider = 3
+api                    = "responses"
+reasoning_effort       = "high"
+max_output_tokens      = 24000
+
+# Only inserts Markdown markers into the already validated JSON. OpenAI on the Responses API.
+[models.v05_highlight]
+model                  = "gpt-6.1-terra"
+use_alternate_provider = 3
+api                    = "responses"
+reasoning_effort       = "medium"

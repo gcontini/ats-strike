@@ -29,7 +29,7 @@ from .settings import Settings
 logger = logging.getLogger("cv_server.api")
 
 #: The logger roots whose lines reach stdout and the request's run.
-LOGGER_ROOTS = ("common", "shared", "pipeline_v2", "cv_server")
+LOGGER_ROOTS = ("common", "shared", "pipeline_v05", "pipeline_v2", "cv_server")
 
 #: Where every route but ``/healthz`` is, whatever the pipeline.
 PREFIX = "/v3"

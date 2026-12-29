@@ -95,13 +95,16 @@ stay where the client you handed out expects it.
 ### The provider
 
 The endpoint is declared once in the `[provider]` table of each `models.toml`
-(`resources/shared/`, `resources/v2/`); the keys come from the environment. A
+(`resources/shared/`, `resources/v2/`, `resources/v05/`); the keys come from the environment. A
 model that sets `use_alternate_provider = N` calls `MODEL_API_KEY<N>` /
-`MODEL_BASE_URL<N>`. The shipped roles use `2` (DeepSeek's own API), `3`
-(OpenAI) and `4` (an Alibaba Model Studio workspace): the server builds every
-role at startup and does not start without all three.
+`MODEL_BASE_URL<N>`. The shipped roles use endpoint 1 (Alibaba Model Studio),
+`2` (DeepSeek's own API), `3` (OpenAI) and `4` (an Alibaba Model Studio
+workspace): the server builds every role at startup and does not start without
+all four.
 
 ```bash
+MODEL_API_KEY=sk-...
+MODEL_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
 MODEL_API_KEY2=sk-...
 MODEL_BASE_URL2=https://api.deepseek.com
 MODEL_API_KEY3=sk-...
@@ -118,6 +121,7 @@ Per-role overrides need no rebuild either, for any key of a role:
 
 - `ATS_V2_<ROLE>_<FIELD>` for `COMPILE`, `REVIEW`, `ALLOCATE`, `VARNISH`,
   `HEADLINE` and `HIGHLIGHT`;
+- `ATS_V05_<ROLE>_<FIELD>` for `CV`, `REVIEW` and `HIGHLIGHT`;
 - `ATS_SHARED_<ROLE>_<FIELD>` for `DETECT`, `ANALYSIS` and `LETTER`.
 
 ```bash
@@ -140,7 +144,7 @@ declares is what is sent. The comments in `models.toml` list the known traps.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `MODEL_API_KEY` / `MODEL_BASE_URL` | — | Endpoint 1, for models with no `use_alternate_provider`; none as shipped |
+| `MODEL_API_KEY` / `MODEL_BASE_URL` | — | Endpoint 1, for models with no `use_alternate_provider`. Required as shipped (`v05`'s `cv`) |
 | `MODEL_API_KEY<N>` / `MODEL_BASE_URL<N>` | — | Key/endpoint N (2, 3, …), for models with `use_alternate_provider = N`. As shipped, 2, 3 and 4 are required |
 | `PORT` / `HOST` | `8080` / `0.0.0.0` | Where uvicorn listens |
 | `WEB_CONCURRENCY` | `1` | uvicorn worker processes. **Keep it at 1** per work root |

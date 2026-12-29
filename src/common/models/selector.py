@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from threading import Lock
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple, Type, TypeVar
@@ -61,7 +61,8 @@ class Usage:
     """What model calls cost: every attempt counts, failed ones included.
 
     Handed to :meth:`ModelSelector.call_llm` rather than returned by it,
-    because a call that ends in an exception has still been paid for.
+    because a call that ends in an exception has still been paid for. A
+    step's cost is ``usage - mark``, where ``mark`` is a copy taken before it.
     """
 
     calls: int = 0
@@ -69,6 +70,9 @@ class Usage:
     thinking_tokens: int = 0
     output_tokens: int = 0  # the visible reply; thinking is counted apart
     seconds: float = 0.0
+
+    def __sub__(self, other: "Usage") -> "Usage":
+        return Usage(*(getattr(self, f.name) - getattr(other, f.name) for f in fields(self)))
 
 
 def _describe(error: Exception) -> str:

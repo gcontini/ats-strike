@@ -20,6 +20,7 @@ from common.pipeline import Pipeline
 from common.sink import Sink
 from cv_contracts import StoreItem
 from fastapi import Header, Request
+from pipeline_v05 import PipelineV05
 from pipeline_v2 import PipelineV2
 from shared import SharedService
 from starlette.concurrency import run_in_threadpool
@@ -32,7 +33,7 @@ from .settings import Settings
 logger = logging.getLogger("cv_server.api")
 
 #: The pipelines served, by the name a request's ``pipeline`` field gives.
-PIPELINES: Dict[str, Type[Pipeline]] = {"v2": PipelineV2}
+PIPELINES: Dict[str, Type[Pipeline]] = {"v05": PipelineV05, "v2": PipelineV2}
 
 
 @dataclass

@@ -18,7 +18,7 @@ flowchart TB
 
     subgraph host["wherever you run it"]
         API["<b>cv_server</b><br/>the protocol: FastAPI, pack reader,<br/>sessions, SSE"]
-        PIPE["<b>pipeline_v2</b><br/>write a CV · render a CV"]
+        PIPE["<b>pipeline_v05 · pipeline_v2</b><br/>write a CV · render a CV"]
         SHARED["<b>shared</b><br/>detect · analysis · letter"]
         COMMON["<b>common</b><br/>Pipeline · models · observability · errors<br/>highlight · cv_renderer"]
         RES["resources<br/>prompts · resume.tex.jinja<br/>models.toml"]
@@ -43,7 +43,7 @@ flowchart TB
     COMMON --> TEX
 ```
 
-`client → contracts ← server → shared, pipeline_v2 → common`. The
+`client → contracts ← server → shared, pipeline_v05, pipeline_v2 → common`. The
 client and the server live in separate repositories and never import each
 other, `shared` and the pipelines never import each other and know no HTTP, and
 the server reaches each only through its top level
@@ -62,6 +62,7 @@ cheap in both.
 | `src/cv_server/` | The protocol: request reading, auth, sessions, the event stream; one set of routes under `/v3`, where the `pipeline` field of a CV call picks the pipeline (`PIPELINES` in `api/deps.py`) | Inside the container image |
 | `src/shared/`, `resources/shared/` | What is in no pipeline: JD detection, JD analysis and the cover letter, with their prompts and `models.toml` | Inside the container image |
 | `src/common/` | What they are all built on: the `Pipeline` interface (write a CV, render a CV), the models, the observability, the errors, the highlighter (each pipeline brings its own prompt), the renderer and its LaTeX sandbox | Inside the container image |
+| `src/pipeline_v05/`, `resources/v05/` | [CV pipeline 0.5](cv-pipeline-v05.md), `pipeline=v05`: one call writes the CV, a review and a page check send it back until nothing is wrong (4 rounds at most), then a highlight pass; no store | Inside the container image |
 | `src/pipeline_v2/`, `resources/v2/` | CV pipeline 2.0, `pipeline=v2`: a store compiled once per profile and kept by the client as `CACHE` items in the server folder's `cache/`, each missing file built by the job that finds it missing (its base items and stories, a competence tree whose leaves are linked to the items, and the pool: everything a CV prints from the experiences, written once — per story a ladder of bullets at 1, 2 and 3 lines and up to three groups for a long one, per experience a role summary and a compact line, for the profile skill phrases and summary frames; the experience pieces then reviewed against their items); per job description, its requirements placed on the tree's nodes, the selection (no model: which experiences and stories the CV shows, at which rung, scored on keywords and on the career's years told, each month weighing half as much every three years back), the varnish (three calls: the wording and titles picked, the headline and the summary's sentence, the job's missing terms put in under code's guards), the highlight (`common`'s highlighter and prompt, fed the allocation's requirements, the CV with each bullet's scores and the items behind them) and its render to a two-page PDF (the template has a compact form for an experience; a story steps down a rung while the PDF runs over), with its own prompts, template, `models.toml` and the market list's corpus part (`market.json`: terms, counts and requirement names, no job text and no employer name, built by `scripts/v2_market.py`; the profile's own terms are joined in code) | Inside the container image, ~780 MB with TeX |
 | `src/contracts/` | The wire format: the envelope, the payloads, a thing to store, the protocol number, the free JD pre-check | A pydantic-only package with its own repository, [ats-strike-contract](https://github.com/gcontini/ats-strike-contract), checked out here as a git submodule |
 
@@ -146,7 +147,7 @@ events that are there.
 
 One provider, one API key, one endpoint — declared in the `[provider]` table of
 each `models.toml`. `detect`, `analysis` and `letter` are in
-`resources/shared/models.toml`, the pipeline's roles in `resources/v2/models.toml`. Every role calls it, except a role that sets
+`resources/shared/models.toml`, each pipeline's roles in its own `resources/v2/models.toml` or `resources/v05/models.toml`. Every role calls it, except a role that sets
 `use_alternate_provider = N` (N ≥ 2), which calls provider N instead — the
 `[provider]` variable names with N appended (`MODEL_API_KEY2` /
 `MODEL_BASE_URL2` for 2):
@@ -157,13 +158,15 @@ each `models.toml`. `detect`, `analysis` and `letter` are in
 | `analysis` | JD analysis; searches the web for distances and company facts | `qwen3.8-flash`, thinking on, max effort |
 | `letter` | Cover letters; searches the web for the employer | `qwen3.8-flash`, thinking on, max effort |
 
-The pipeline's `resources/v2/models.toml` has the same keys and the same
+A pipeline's `models.toml` has the same keys and the same
 overrides, and its own roles. Every table is named after its group:
 `[models.v2_highlight]`, `[models.shared_letter]`. So is every override,
 `ATS_V2_HIGHLIGHT_MODEL`, `ATS_SHARED_LETTER_MODEL`; `load_model_config` and
 `build_selector` take the `models.toml` to read, the group's name and the list
 of roles to build, so `common` knows no pipeline's. `$ATS_RESOURCES` does not
-reach the pipeline's file.
+reach the pipelines' files.
+
+Pipeline `v2`:
 
 | Role | Used for | Shipped as |
 |---|---|---|
@@ -172,6 +175,14 @@ reach the pipeline's file.
 | `allocate` | Placing a job description's requirements on the competence tree, one call per JD: a JD evaluation with a placement block, shown the tree's nodes (id, name, aliases, counts-as terms); each requirement gets a node and a relation (same, broader, narrower), and code sets its landing from the node's status (proven, weak, ghost, nowhere) and the points each node earns | `qwen3.8-flash` on provider 4 (Model Studio workspace), `thinking` on, `reasoning_effort` xhigh, `temperature` 0.4 (from 2026-12-02; before, `deepseek-flash` on provider 2 at xhigh) |
 | `varnish` | Finishing one CV between the selection and the render, three calls one after the other: one stored wording per slot and one title per experience (from the titles the profile lists for it); the job title under the name and the summary's sentence, which code refuses over 500 characters or with a number the CV does not print; the job's missing terms (requirements on proven or weak nodes the CV does not name yet) put into the summary and the bullets as replacements, which code applies only when a bullet keeps its lines, the summary stays within 500 characters, no number is added, every job term added was offered, no job term the piece held is taken out and the summary keeps its job title | `deepseek-flash` on provider 2 (`model_provider = deepseek`), `reasoning_effort` xhigh: the S0 probe's pick settings |
 | `highlight` | Highlight: the `**bold**`/`*italic*` keyword pass over one varnished CV, one call: `common`'s highlighter with the pipeline's prompt (`resources/v2/sys_prompt_highlight.txt`), shown the allocation's requirements as key points, each bullet ending with the requirements it proves and its level there (`\|3-90,7-60`), and the text of the items each bullet uses as evidence | `gpt-6.1-terra` on provider 3, medium effort |
+
+Pipeline `v05`:
+
+| Role | Used for | Shipped as |
+|---|---|---|
+| `cv` | Writing the whole CV, once per round | `qwen4-max`, thinking on, `thinking_budget` 7,000 |
+| `review` | Checking each CV against the profile, until it passes once | `gpt-6.2-sol` on provider 3, high effort |
+| `highlight` | The `**bold**`/`*italic*` keyword pass over the finished CV | `gpt-6.1-terra` on provider 3, medium effort |
 
 Every call goes through `common.models`: one LangChain chat model per
 role, built once at startup by the role's `model_provider` (`standard`, on

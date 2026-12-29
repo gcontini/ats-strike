@@ -5,18 +5,17 @@ description: Release the ats-strike server - dispatch the GitHub Release workflo
 
 # Release the server
 
-The main line only (branch `main`, FC function `ats-strike`). The 0.5.x line
-(`fix-0.5.x`, function `ats-strike-v05`) and the client have their own
-releases; do them only when asked.
+The main line only (branch `main`, FC function `ats-strike`). The client has its
+own release; do it only when asked.
 
 Never `git commit` or `git push` yourself. The release workflow pushes its own
 bump commit and tag; everything else is left in the working tree for the user.
 
 1. **Sync model configurations.** `terraform/terraform.tfvars` can override a
-   model setting without a release: `ATS_V2_<ROLE>_<FIELD>` and
+   model setting without a release: `ATS_V2_<ROLE>_<FIELD>`, `ATS_V05_<ROLE>_<FIELD>` and
    `ATS_SHARED_<ROLE>_<FIELD>` in its `environment` block. The released image
    must carry the same settings, so copy them into the shipped
-   `resources/v2/models.toml` and `resources/shared/models.toml` first. Read only the override lines; the file
+   `resources/v2/models.toml`, `resources/v05/models.toml` and `resources/shared/models.toml` first. Read only the override lines; the file
    holds keys, so never print all of it:
 
    ```bash
@@ -59,8 +58,8 @@ bump commit and tag; everything else is left in the working tree for the user.
    If CI is still running, wait for it with `gh run watch <id> -R gcontini/ats-strike --exit-status`.
 
 3. **Version.** `<protocol>.<pipelines>.<minor>` (`doc/release.md`, "What the
-   version means"). Read the protocol number, the newest pipeline and the
-   highest tag:
+   version means"). Read the protocol number, the newest pipeline (`v2`; `v05` is
+   older) and the highest tag:
 
    ```bash
    cd /home/gab/ats-strike && grep '^PROTOCOL' src/contracts/src/cv_contracts/__init__.py
@@ -93,7 +92,7 @@ bump commit and tag; everything else is left in the working tree for the user.
    ```
 
    main.tf picks the highest x.y.z tag in ACR. Read the plan before applying:
-   only the function's image should change to `X.Y.Z`, and its `ATS_V2_*` and
+   only the function's image should change to `X.Y.Z`, and its `ATS_V2_*`, `ATS_V05_*` and
    `ATS_SHARED_*` variables if step 1 changed them. Anything else, stop and show
    the user. Production `jobstitch` is never touched.
 

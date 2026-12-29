@@ -10,9 +10,10 @@ path dependency:
 src/contracts/     cv_contracts  — pydantic models + envelope + the free JD guess
 src/cv_server/     cv_server     — stateless FastAPI service: the protocol
 src/pipeline_v2/   pipeline_v2   — the CV pipeline (2.0)
+src/pipeline_v05/  pipeline_v05  — the CV pipeline of the 0.5 line
 src/shared/        shared        — what is in no pipeline: detect, analysis, letter
 src/common/        common        — what they are built on: the Pipeline interface, models, observability, renderer
-resources/v2/                    — the pipeline's prompts, template and models.toml
+resources/v2/, resources/v05/    — each pipeline's prompts, template and models.toml
 resources/shared/                — the prompts and models.toml of detect, analysis, letter
 ```
 
@@ -113,6 +114,10 @@ allocation of its requirements on the tree, the selection of what the
 CV shows (code only), the varnish (picks, headline and sentence, the job's
 missing terms in), the highlight (`common`'s, fed the pipeline's inputs) and its render to two pages, with its own prompts, template and `models.toml`. `pipeline=v2` (`pipeline_v2.PipelineV2`); the store travels as `CACHE` items in the client's `cache/`.
 
+**`src/pipeline_v05/`, `resources/v05/`** — the 0.5 way, `pipeline=v05`, also on
+`common` only: roles `cv`, `review`, `highlight`; write, review and page check up to
+4 rounds, highlight, final render. See `doc/cv-pipeline-v05.md`.
+
 **Shared**
 - `examples/candidate/` — a fictional profile/data/preferences/image set,
   shipped so a fresh download has something to run against immediately.
@@ -172,7 +177,7 @@ missing terms in), the highlight (`common`'s, fed the pipeline's inputs) and its
   The roles each declare only
   model name and generation settings; provider-specific fields go in
   `extra_body`, sent as given, and nothing checks them. Any key can be
-  overridden per role via `ATS_<V2|SHARED>_<ROLE>_<FIELD>` env vars (an empty value
+  overridden per role via `ATS_<V2|V05|SHARED>_<ROLE>_<FIELD>` env vars (an empty value
   drops the key; `EXTRA_BODY` is JSON).
 - `%`-style lazy logging args, never f-strings inside `logger.*` — sanitized
   LaTeX can reach a log line and a literal `%` would break the formatter.

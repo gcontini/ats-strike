@@ -8,6 +8,7 @@ src/contracts
 !src/contracts/pyproject.toml
 !src/contracts/src
 !resources/common
+!resources/v05
 !resources/v2
 !resources/shared
 !resources/docker

@@ -21,11 +21,12 @@ starting with `3.2.0`:
 | Number | What it is | When it changes |
 |---|---|---|
 | protocol | `PROTOCOL` in the contracts package, the number `/healthz` reports | the wire format changes |
-| pipelines | the newest pipeline in `PIPELINES` (`src/cv_server/api/deps.py`): `2` while that is `v2` | a new pipeline is added |
+| pipelines | the newest pipeline in `PIPELINES` (`src/cv_server/api/deps.py`): `2` while that is `v2` | a pipeline newer than that is added |
 | minor | a count of releases, from `0` | any release that changes neither of the others |
 
 When the protocol or the pipelines number changes, minor starts again at `0`:
 after `3.2.4`, a `v3` pipeline makes `3.3.0`, and a new protocol makes `4.2.0`.
+Adding an older pipeline, as `v05` was, only raises minor.
 
 The first number says what works together: a client talks to any server with
 the same protocol. The server and the client each count their own minor, so

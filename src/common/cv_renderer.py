@@ -73,11 +73,12 @@ class CVRenderer:
         assets: Optional[Mapping[str, bytes]] = None,
         work_dir: Path,
         latex_timeout: float = DEFAULT_LATEX_TIMEOUT,
+        page_limit: int = PAGE_LIMIT,
     ) -> None:
         self.assets = dict(assets or {})
         self.work_dir = Path(work_dir)
         self.latex_timeout = latex_timeout
-        self.page_limit = PAGE_LIMIT
+        self.page_limit = page_limit
 
         # A fresh environment per renderer: the template is per-request input,
         # so a shared or cached one would serve someone else's template.

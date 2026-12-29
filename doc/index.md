@@ -18,7 +18,7 @@ both sides import and neither owns.
 | If you want to… | Read |
 |---|---|
 | Understand how the pieces fit | [Architecture](architecture.md) |
-| Know how a CV is actually written | [CV pipeline 2.0](CV-PIPELINE-V2.md) |
+| Know how a CV is actually written | [CV pipeline 2.0](CV-PIPELINE-V2.md) or [0.5](cv-pipeline-v05.md) |
 | Use the client | [The client](https://github.com/gcontini/ats-strike-client/blob/main/doc/client.md), in ats-strike-client |
 | Call the server yourself | [The HTTP API](protocol.md) |
 | Build or deploy the server | [Building the server](build-server.md) |
@@ -48,6 +48,7 @@ a CV job, its state and its result.
 | [ats-strike-client](https://github.com/gcontini/ats-strike-client) | The CLI, a repository of its own. Watches your clipboard or a folder, keeps your CV data local, files every result in a dated folder. |
 | `src/cv_server/` | The HTTP API. Hands each CV to the pipeline the request names. |
 | `src/pipeline_v2/` | Pipeline `v2` (CV pipeline 2.0): everything that makes a CV, as a library the server calls, on `common` alone. |
+| `src/pipeline_v05/` | Pipeline `v05`: one call writes the CV, a review and a page check send it back until it is right. On `common` alone too. |
 | `src/shared/` | The calls that are the same whatever the pipeline: checking a posting, analysing it, writing the letter. |
 | `src/common/` | What they are all built on: the `Pipeline` interface, the models (one chat model per role), the observability, the errors, the highlighter and the LaTeX renderer. |
 | `src/contracts/` | The shapes both sides agree on — the one thing each side imports, so neither imports the other. The ats-strike-contract repository, as a submodule here and in the client. |

@@ -10,7 +10,7 @@ server folder, and is thrown away when it ends. There is no database and no
 user accounts.
 
 `cv_server` speaks [protocol 3](protocol.md) — request reading, auth, sessions,
-the event stream. A pipeline (`pipeline_v2`) makes the CV, and
+the event stream. A pipeline (`pipeline_v2` or `pipeline_v05`) makes the CV, and
 `shared` checks and analyses the posting and writes the letter. The protocol
 knows no prompt, role or step, so the same `cv_server` runs in front of every
 pipeline.
@@ -57,10 +57,12 @@ settings below already wired.
 The server calls one model per job. The endpoint is declared once, in the
 `[provider]` table of each `models.toml`; the key itself comes from the
 environment. A role that sets `use_alternate_provider = N` calls endpoint N
-instead. As shipped the roles use 2, 3 and 4, and the server builds every role
-at startup, so it needs all three:
+instead. As shipped the roles use endpoints 1 to 4, and the server builds every
+role at startup, so it needs all four:
 
 ```bash
+MODEL_API_KEY=sk-...
+MODEL_BASE_URL=https://dashscope-intl.aliyuncs.com/compatible-mode/v1
 MODEL_API_KEY2=sk-...
 MODEL_BASE_URL2=https://api.deepseek.com
 MODEL_API_KEY3=sk-...
@@ -86,8 +88,12 @@ to change.
 | `varnish` | Composing the bullets, and the posting's terms into them | `gpt-6.2-sol` (provider 3), Responses API, high effort |
 | `headline` | The headline and the summary's sentence | `qwen4-max` (provider 4), temperature 0.9 |
 | `highlight` | The `**bold**`/`*italic*` keyword pass | `gpt-6.1-terra` (provider 3), Responses API, medium effort |
+| `v05.cv` | Pipeline `v05`: writing the CV | `qwen4-max` (provider 1), thinking on, 7000 thinking tokens |
+| `v05.review` | Pipeline `v05`: checking the CV against your profile | `gpt-6.2-sol` (provider 3), Responses API, high effort |
+| `v05.highlight` | Pipeline `v05`: the keyword pass | `gpt-6.1-terra` (provider 3), Responses API, medium effort |
 
-See [CV pipeline 2.0](CV-PIPELINE-V2.md) for what the steps do.
+See [CV pipeline 2.0](CV-PIPELINE-V2.md) and [CV pipeline 0.5](cv-pipeline-v05.md)
+for what the steps do.
 
 Each key of a role — `model`, `model_provider` (`standard` or `deepseek`),
 `api` (`chat_completions` or `responses`), `structured_output`,
@@ -112,9 +118,10 @@ one (OpenAI's reasoning models). Nothing checks that a combination suits your
 endpoint; the comments in `models.toml` list the known traps.
 
 The pattern is `ATS_SHARED_<ROLE>_<FIELD>` for `DETECT`, `ANALYSIS` and
-`LETTER`, and `ATS_V2_<ROLE>_<FIELD>` for `COMPILE`, `REVIEW`, `ALLOCATE`,
-`VARNISH`, `HEADLINE` and `HIGHLIGHT`; see `.env.example`. A request can do the
-same for one analysis or letter with `extra_body.<role>` in its `settings`,
+`LETTER`, `ATS_V2_<ROLE>_<FIELD>` for `COMPILE`, `REVIEW`, `ALLOCATE`,
+`VARNISH`, `HEADLINE` and `HIGHLIGHT`, and `ATS_V05_<ROLE>_<FIELD>` for `CV`,
+`REVIEW` and `HIGHLIGHT`; see `.env.example`. A request can do the same for one
+analysis, letter or `v05` CV with `extra_body.<role>` in its `settings`,
 which replaces every setting of that role.
 
 Model calls go through LangChain. Setting `LANGSMITH_TRACING` sends every
@@ -177,7 +184,7 @@ The server listens on `http://localhost:8080` by default (see `PORT` and
 ### Pipelines
 
 Every call is under `/v3`. The form field `pipeline` of `POST /v3/cv` and
-`POST /v3/cv/render` picks what makes the CV: `v2`. It has no default:
+`POST /v3/cv/render` picks what makes the CV: `v2` or `v05`. It has no default:
 without it, or with another name, the answer is a `400 bad_part` listing the
 names. The `jd/detect`, `jd/analysis` and `letter` calls are in no pipeline and
 take no such field. `/healthz` names each model role after its pipeline, or
@@ -185,8 +192,8 @@ take no such field. `/healthz` names each model role after its pipeline, or
 
 ### Files and settings
 
-What the pipeline and the shared calls read from a [protocol](protocol.md)
-request. Anything not named here is ignored.
+What pipeline `v2` and the shared calls read from a [protocol](protocol.md)
+request; `v05` has [its own list](cv-pipeline-v05.md#files). Anything not named here is ignored.
 
 | Pack file | Becomes |
 |---|---|
@@ -204,7 +211,8 @@ bad_part`. `job_description.txt` is decoded with undecodable bytes replaced.
 
 The only setting read is `extra_body`: role → JSON object, that role's request
 settings for this request, replacing everything `models.toml` gives it. The
-analysis takes `analysis`, the letter `letter`. The pipeline reads no settings.
+analysis takes `analysis`, the letter `letter`. Pipeline `v2` reads no settings;
+`v05` reads [`pages` and its own roles](cv-pipeline-v05.md#settings).
 
 ### What a request may carry
 
@@ -423,5 +431,5 @@ to a fake HTTP transport, so request assembly, structured output, retries and
 usage logging are all the production code paths.
 
 The layout is described in `src/cv_server/__init__.py` and
-`src/pipeline_v2/__init__.py`; the rules the code follows are in
+`__init__.py` of each pipeline; the rules the code follows are in
 `AGENTS.md` at the repository root.

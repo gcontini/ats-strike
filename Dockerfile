@@ -37,6 +37,7 @@ RUN uv sync --frozen --no-dev --no-install-project --no-install-local
 # runtime stage needs nothing but the venv itself.
 COPY src ./src
 COPY resources/shared ./resources/shared
+COPY resources/v05 ./resources/v05
 COPY resources/v2 ./resources/v2
 RUN uv sync --frozen --no-dev --no-editable
 
@@ -54,12 +55,17 @@ FROM python:3.12-slim-bookworm
 # texlive-fonts-recommended adds the font files behind psnfss (Charter, Times,
 # Palatino, ...), so a template of your own can load \usepackage{charter}.
 #
+# latex-cjk-chinese is CJKutf8.sty, and the gbsn00lp package is the gbsn font
+# behind \begin{CJK}{UTF8}{gbsn}: a template with Chinese text needs both.
+#
 # No clipboard helpers here: reading the clipboard is the client's job, and
 # the client runs on your machine.
 RUN apt-get update && apt-get install -y --no-install-recommends \
         texlive-latex-base \
         texlive-fonts-recommended \
         cm-super \
+        latex-cjk-chinese \
+        latex-cjk-chinese-arphic-gbsn00lp \
     && rm -rf /var/lib/apt/lists/*
 
 # fontawesome5 is vendored (resources/docker/vendor/, see the README there) rather than

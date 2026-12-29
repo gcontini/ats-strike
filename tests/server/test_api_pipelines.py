@@ -28,7 +28,7 @@ def client(app_state, v3):
 
 
 def test_every_pipeline_served_implements_the_interface():
-    assert set(PIPELINES) == {"v2"}
+    assert set(PIPELINES) == {"v05", "v2"}
     assert all(issubclass(kind, Pipeline) for kind in PIPELINES.values())
 
 
