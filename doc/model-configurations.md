@@ -260,7 +260,7 @@ from the logs of real jobs; none has run through this server yet.
 
 | Provider | Model | Settings | Status | Date | Notes |
 |---|---|---|---|---|---|
-| DashScope | `qwen4-max` (shipped) | role `cv`: `json_schema` (strict), `thinking = on`, `extra_body = { thinking_budget = 7000 }`, `max_output_tokens = 24500` | **unconfirmed** | 2026-12-07 | Budget lowered from 8000; no logged run with 7000 yet. |
+| DashScope | `qwen4-max` (shipped) | role `cv`: `json_schema` (strict), `thinking = on`, `extra_body = { thinking_budget = 7000 }`, `max_output_tokens = 24500` | **works** | 2026-12-29 | Budget lowered from 8000 on 2026-12-07. First logged runs: server 3.2.1, one CV each with the `v05`, `v05-fix` and `v05-zh` packs, 8 calls, all `finish=stop` in 15–98 s. Three of the calls used the whole 7000. |
 | DashScope | `qwen4-max` | role `cv`: the same with `thinking_budget = 8000` | **works** | 2026-12-04 | 39 calls in 14 jobs from 2026-12-02: 61 s and 4.7k thinking tokens a call on average. |
 | DashScope | `qwen3.8-max-0902` | role `cv`: `json_schema` (strict), `thinking = on`, `thinking_budget` 9000, then 8000 from 2026-12-01, `max_output_tokens = 24500` | **works** | 2026-12-01 | 112 calls in 54 jobs from 2026-11-17: 111 s and 4.4k thinking tokens a call on average. |
 | OpenAI (`use_alternate_provider = 3`) | `gpt-6.2-sol` (shipped) | role `review`: `api = responses`, `reasoning_effort = high`, `max_output_tokens = 24000`, no temperature, plain text | **works** | 2026-12-04 | 26 calls in 8 jobs from 2026-12-03: 36 s and 1.4k thinking tokens a call on average. No temperature 0 on OpenAI, so each round may draw different violations. |
